@@ -4621,6 +4621,7 @@ pub fn do_save_as(app: &mut App, value: &str, format: &str) {
 /// A .docx file was imported: take over the document and say what was simplified.
 pub fn on_imported(app: &mut App, name: &str, mut doc: Document, note: &str) {
     doc.normalize();
+    doc.i18n_sample = Some(crate::i18n::USER_CONTENT_TAG.to_string());
     let st = &mut app.writer;
     st.doc = doc;
     st.sel = (0, 0);

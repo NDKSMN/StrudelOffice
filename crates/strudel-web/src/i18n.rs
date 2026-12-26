@@ -110,6 +110,9 @@ pub(crate) const WRITER_DEFAULT_TAG: &str = "writer-default@1";
 pub(crate) const CALC_SAMPLE_TAG: &str = "calc-sample@1";
 pub(crate) const CALC_DEFAULT_TAG: &str = "calc-default@1";
 pub(crate) const SLIDES_DEFAULT_TAG: &str = "slides-default@1";
+/// Marks user content loaded from an Office file. It is never re-localized,
+/// even when sheet names, titles or text match generated sample content.
+pub(crate) const USER_CONTENT_TAG: &str = "user-content@1";
 
 /// Run a generator with `lang` as the core catalog language.
 pub fn with_language<R>(lang: Lang, f: impl FnOnce() -> R) -> R {
@@ -141,14 +144,20 @@ fn slides_signature(pres: &Presentation) -> String {
 /// Re-localize an untouched Writer sample or blank document. Returns true
 /// when the document was replaced.
 pub fn sync_writer_sample(doc: &mut Document) -> bool {
+    let tag = doc.i18n_sample.as_deref();
+    if !matches!(tag, None | Some(WRITER_WELCOME_TAG) | Some(WRITER_DEFAULT_TAG)) {
+        return false;
+    }
     let lang = current();
     let signature = writer_signature(doc);
     let welcome = |l: Lang| with_language(l, || crate::writer_ui::seed_document_in(l));
     let blank = |l: Lang| with_language(l, || Document::default());
+    let include_welcome = matches!(tag, None | Some(WRITER_WELCOME_TAG));
+    let include_blank = matches!(tag, None | Some(WRITER_DEFAULT_TAG));
     let mut fresh: Option<(Document, &'static str)> = None;
-    if Lang::ALL.iter().any(|&l| writer_signature(&welcome(l)) == signature) {
+    if include_welcome && Lang::ALL.iter().any(|&l| writer_signature(&welcome(l)) == signature) {
         fresh = Some((welcome(lang), WRITER_WELCOME_TAG));
-    } else if Lang::ALL.iter().any(|&l| writer_signature(&blank(l)) == signature) {
+    } else if include_blank && Lang::ALL.iter().any(|&l| writer_signature(&blank(l)) == signature) {
         fresh = Some((blank(lang), WRITER_DEFAULT_TAG));
     }
     if let Some((mut new_doc, tag)) = fresh {
@@ -165,16 +174,20 @@ pub fn sync_writer_sample(doc: &mut Document) -> bool {
     let mut title_map = std::collections::HashMap::<String, String>::new();
     let mut para_map = std::collections::HashMap::<String, Paragraph>::new();
     for l in Lang::ALL {
-        let w = welcome(l);
-        title_map.insert(w.title.clone(), cur_welcome.title.clone());
-        let n = w.paragraphs.len().min(cur_welcome.paragraphs.len());
-        for i in 0..n {
-            if let Ok(key) = serde_json::to_string(&w.paragraphs[i]) {
-                para_map.entry(key).or_insert_with(|| cur_welcome.paragraphs[i].clone());
+        if include_welcome {
+            let w = welcome(l);
+            title_map.insert(w.title.clone(), cur_welcome.title.clone());
+            let n = w.paragraphs.len().min(cur_welcome.paragraphs.len());
+            for i in 0..n {
+                if let Ok(key) = serde_json::to_string(&w.paragraphs[i]) {
+                    para_map.entry(key).or_insert_with(|| cur_welcome.paragraphs[i].clone());
+                }
             }
         }
-        let b = blank(l);
-        title_map.insert(b.title.clone(), cur_blank.title.clone());
+        if include_blank {
+            let b = blank(l);
+            title_map.insert(b.title.clone(), cur_blank.title.clone());
+        }
     }
     let mut changed = false;
     if let Some(target) = title_map.get(&doc.title) {
@@ -199,14 +212,20 @@ pub fn sync_writer_sample(doc: &mut Document) -> bool {
 /// Re-localize an untouched Calc sample or blank workbook. Returns true when
 /// the workbook was replaced.
 pub fn sync_calc_sample(wb: &mut Workbook) -> bool {
+    let tag = wb.i18n_sample.as_deref();
+    if !matches!(tag, None | Some(CALC_SAMPLE_TAG) | Some(CALC_DEFAULT_TAG)) {
+        return false;
+    }
     let lang = current();
     let signature = calc_signature(wb);
     let sample = |l: Lang| with_language(l, || crate::calc_ui::seed_workbook_in(l));
     let blank = |l: Lang| with_language(l, || Workbook::default());
+    let include_sample = matches!(tag, None | Some(CALC_SAMPLE_TAG));
+    let include_blank = matches!(tag, None | Some(CALC_DEFAULT_TAG));
     let mut fresh: Option<(Workbook, &'static str)> = None;
-    if Lang::ALL.iter().any(|&l| calc_signature(&sample(l)) == signature) {
+    if include_sample && Lang::ALL.iter().any(|&l| calc_signature(&sample(l)) == signature) {
         fresh = Some((sample(lang), CALC_SAMPLE_TAG));
-    } else if Lang::ALL.iter().any(|&l| calc_signature(&blank(l)) == signature) {
+    } else if include_blank && Lang::ALL.iter().any(|&l| calc_signature(&blank(l)) == signature) {
         fresh = Some((blank(lang), CALC_DEFAULT_TAG));
     }
     if let Some((mut new_wb, tag)) = fresh {
@@ -225,23 +244,27 @@ pub fn sync_calc_sample(wb: &mut Workbook) -> bool {
     let mut sheet_name_map = std::collections::HashMap::<(usize, String), String>::new();
     let mut cell_map = std::collections::HashMap::<(usize, u32, u32, String), String>::new();
     for l in Lang::ALL {
-        let s = sample(l);
-        name_map.insert(s.name.clone(), cur_sample.name.clone());
-        for (i, sh) in s.sheets.iter().enumerate() {
-            if let Some(cur) = cur_sample.sheets.get(i) {
-                sheet_name_map.insert((i, sh.name.clone()), cur.name.clone());
-                for (rc, cell) in &sh.cells {
-                    if let Some(tcell) = cur.cells.get(rc) {
-                        cell_map.entry((i, rc.0, rc.1, cell.input.clone())).or_insert_with(|| tcell.input.clone());
+        if include_sample {
+            let s = sample(l);
+            name_map.insert(s.name.clone(), cur_sample.name.clone());
+            for (i, sh) in s.sheets.iter().enumerate() {
+                if let Some(cur) = cur_sample.sheets.get(i) {
+                    sheet_name_map.insert((i, sh.name.clone()), cur.name.clone());
+                    for (rc, cell) in &sh.cells {
+                        if let Some(tcell) = cur.cells.get(rc) {
+                            cell_map.entry((i, rc.0, rc.1, cell.input.clone())).or_insert_with(|| tcell.input.clone());
+                        }
                     }
                 }
             }
         }
-        let b = blank(l);
-        name_map.insert(b.name.clone(), cur_blank.name.clone());
-        for (i, sh) in b.sheets.iter().enumerate() {
-            if let Some(cur) = cur_blank.sheets.get(i) {
-                sheet_name_map.insert((i, sh.name.clone()), cur.name.clone());
+        if include_blank {
+            let b = blank(l);
+            name_map.insert(b.name.clone(), cur_blank.name.clone());
+            for (i, sh) in b.sheets.iter().enumerate() {
+                if let Some(cur) = cur_blank.sheets.get(i) {
+                    sheet_name_map.insert((i, sh.name.clone()), cur.name.clone());
+                }
             }
         }
     }
@@ -376,6 +399,10 @@ pub fn sync_calc_sample(wb: &mut Workbook) -> bool {
 /// Re-localize an untouched default Slides presentation. Returns true when
 /// the presentation was replaced.
 pub fn sync_slides_sample(pres: &mut Presentation) -> bool {
+    let tag = pres.i18n_sample.as_deref();
+    if !matches!(tag, None | Some(SLIDES_DEFAULT_TAG)) {
+        return false;
+    }
     let lang = current();
     let signature = slides_signature(pres);
     let blank = |l: Lang| with_language(l, || Presentation::default());

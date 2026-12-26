@@ -2063,7 +2063,8 @@ pub fn do_save_as(app: &mut App, value: &str, format: &str) {
 }
 
 /// A .pptx file was imported: take over the presentation and say what was left out.
-pub fn on_imported(app: &mut App, name: &str, pres: Presentation, note: &str) {
+pub fn on_imported(app: &mut App, name: &str, mut pres: Presentation, note: &str) {
+    pres.i18n_sample = Some(crate::i18n::USER_CONTENT_TAG.to_string());
     let st = &mut app.slides;
     st.pres = pres;
     st.active = 0;

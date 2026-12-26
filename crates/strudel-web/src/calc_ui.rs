@@ -4431,7 +4431,8 @@ pub fn do_save_as(app: &mut App, value: &str, format: &str) {
 }
 
 /// An .xlsx file was imported: take over the workbook and say what was simplified.
-pub fn on_imported(app: &mut App, name: &str, wb: Workbook, note: &str) {
+pub fn on_imported(app: &mut App, name: &str, mut wb: Workbook, note: &str) {
+    wb.i18n_sample = Some(crate::i18n::USER_CONTENT_TAG.to_string());
     let st = &mut app.calc;
     st.wb = wb;
     st.engine.invalidate();
