@@ -789,6 +789,9 @@ fn insert_panel() -> String {
         ("min", "MIN", "=MIN()", "Kleinster Wert"),
         ("max", "MAX", "=MAX()", "Größter Wert"),
         ("vlookup", "SVERWEIS", "=SVERWEIS(;;;FALSCH)", "Vertikaler Nachschlag"),
+        ("xlookup", "XVERWEIS", "=XVERWEIS(;;)", "Bedingter Nachschlag: sucht in der ersten Spalte und liefert den Wert aus einer anderen Spalte"),
+        ("sumifs", "SUMMEWENNS", "=SUMMEWENNS(;;)", "Summiert Zellen, die mehrere Bedingungen erfüllen"),
+        ("ifs", "WENNS", "=WENNS(;;)", "Mehrere Bedingungen der Reihe nach prüfen"),
         ("round", "RUNDEN", "=RUNDEN(;)", "Rundet eine Zahl"),
         ("iferror", "WENNFEHLER", "=WENNFEHLER(;\"\")", "Ersatzwert bei Fehler"),
         ("len", "LÄNGE", "=LÄNGE()", "Textlänge"),
@@ -825,7 +828,7 @@ fn formulas_panel(st: &CalcState) -> String {
     <button class="rbtn keep-focus" data-action="calc:autosum" title="AutoSumme einfügen">{sigma}<span class="lbl">AutoSumme</span></button>
   </div><div class="rgroup-label">Formelüberwachung</div></div>
   <div class="rgroup"><div class="rgroup-body"><div class="hint fn-list">
-    <b>Unterstützte Funktionen:</b> SUMME · MITTELWERT · WENN · WENNFEHLER · ANZAHL · ANZAHL2 · MIN · MAX · MEDIAN · PRODUKT · RUNDEN · AUFRUNDEN · ABRUNDEN · ABS · GANZZAHL · REST · WURZEL · POTENZ · VORZEICHEN · LÄNGE · LINKS · RECHTS · TEIL · GROSS · KLEIN · GLÄTTEN · VERKETTEN · WERT · ZÄHLENWENN · SUMMEWENN · MITTELWERTWENN · SVERWEIS · INDEX · VERGLEICH · UND · ODER · NICHT<br>
+    <b>Unterstützte Funktionen:</b> WENN · WENNS · WENNFEHLER · WENNNV · SUMME · MITTELWERT · MIN · MAX · ANZAHL · ANZAHL2 · PRODUKT · MEDIAN · SUMMENPRODUKT · RUNDEN · AUFRUNDEN · ABRUNDEN · KÜRZEN · ABS · GANZZAHL · REST · WURZEL · POTENZ · VORZEICHEN · EXP · LN · LOG · PI · QUOTIENT · OGRAD · GERADE · ZUFALLSZAHL · ZUFALLSBEREICH · RANG · KGRÖSST · KKLEINSTE · VARIANZ · VARIANZEN · STABW · STABWN · UND · ODER · NICHT · LÄNGE · LINKS · RECHTS · TEIL · GROSS · KLEIN · GLÄTTEN · VERKETTEN · TEXTVERKETTEN · WERT · FINDEN · SUCHEN · WECHSELN · ERSETZEN · WIEDERHOLEN · ZEICHEN · CODE · TEXT · TEXTNACH · TEXTVOR · ZÄHLENWENN · SUMMEWENN · MITTELWERTWENN · ZÄHLENWENNS · SUMMEWENNS · MITTELWERTWENNS · SVERWEIS · WVERWEIS · XVERWEIS · VERWEIS · INDEX · VERGLEICH · WAHL · ADRESSE · INDIREKT · BEREICH.VERSCHIEBEN · HEUTE · DATUM · JAHR · MONAT · TAG · STUNDE · MINUTE · SEKUNDE · WOCHENTAG · TAGE · NETTOARBEITSTAGE · ARBEITSTAG · ZEILE · SPALTE · ZEILEN · SPALTEN · ISTFEHLER · ISTNV · ISTZAHL · ISTTEXT · ISTLEER · ISTLOG · ISTKTEXT · TYP · FEHLER.TYP · ROMAN · ARABISCH<br>
     <b>Operatoren:</b> + − * / ^ &amp; = &lt;&gt; &lt; &gt; &lt;= &gt;= % · Bezüge wie A1, $B$2, Bereich A1:B10
   </div></div><div class="rgroup-label">Funktionsreferenz</div></div>
 </div>"##,
@@ -4615,6 +4618,9 @@ fn fx_template(id: &str) -> Option<(String, usize)> {
         "min" => (pick("MIN", "MIN", "МИН"), "()"),
         "max" => (pick("MAX", "MAX", "МАКС"), "()"),
         "vlookup" => (pick("SVERWEIS", "VLOOKUP", "ВПР"), pick("(;;;FALSCH)", "(;;;FALSE)", "(;;;ЛОЖЬ)")),
+        "xlookup" => (pick("XVERWEIS", "XLOOKUP", "ПРОСМОТРX"), "(;;)"),
+        "sumifs" => (pick("SUMMEWENNS", "SUMIFS", "СУММЕСЛИМН"), "(;;)"),
+        "ifs" => (pick("WENNS", "IFS", "ЕСЛИМН"), "(;;)"),
         "round" => (pick("RUNDEN", "ROUND", "ОКРУГЛ"), "(;)"),
         "iferror" => (pick("WENNFEHLER", "IFERROR", "ЕСЛИОШИБКА"), "(;\"\")"),
         "len" => (pick("LÄNGE", "LEN", "ДЛСТР"), "()"),

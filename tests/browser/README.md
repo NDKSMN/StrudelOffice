@@ -46,5 +46,6 @@ Each test file has a 900-second timeout. Set `BROWSER_TEST_TIMEOUT` to change it
 - `test_security.py`: stored XSS and injection checks.
 - `test_user_data.py`: sheet names, merge names and recipient storage checks.
 - `test_sheet_names.py`: user sheet named like a sample sheet stays unchanged.
+- `test_calc_functions.py`: Calc functions in DE/EN/RU and the function reference list.
 - `test_print_import_export.py`: Calc/Slides print preview and
   DOCX/XLSX/PPTX import/export checks.
