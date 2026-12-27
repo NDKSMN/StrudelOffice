@@ -634,7 +634,9 @@ fn review_panel(st: &SlidesState) -> String {
     <button class="rbtn keep-focus" data-action="slides:present:current" title="Präsentation ab der aktuellen Folie starten (Umschalt+F5)">{present}<span class="lbl">Ab dieser Folie prüfen</span></button>
   </div><div class="rgroup-label">Prüfen</div></div>
   <div class="rgroup"><div class="rgroup-body"><div class="hint">Folien: {count} · Objekte auf dieser Folie: {objs}<br>Notizen stehen im Präsentationsmodus mit der Taste N zur Verfügung.</div></div><div class="rgroup-label">Hinweis</div></div>
+  {collab}
 </div>"##,
+        collab = crate::collab::ribbon_group("slides"),
         act_notes = if st.show_notes { "active" } else { "" },
         notes = icon("notes"),
         present = icon("present"),
@@ -1535,6 +1537,7 @@ fn sync_toolbar(app: &mut App) {
 
 pub fn autosave(app: &App) {
     dom::storage_set(STORE_SLIDES, &app.slides.pres.to_json());
+    crate::collab::touch();
 }
 
 fn push_undo(st: &mut SlidesState) {
@@ -3054,6 +3057,9 @@ pub fn action(app: &mut App, rest: &str) {
 }
 
 fn undo(app: &mut App) {
+    if crate::collab::intercept_undo(app, false) {
+        return;
+    }
     commit_text_edit(app);
     let Some((pres, active, selected)) = app.slides.undo.pop() else { return };
     let current = (std::mem::replace(&mut app.slides.pres, pres), app.slides.active, app.slides.selected);
@@ -3068,6 +3074,9 @@ fn undo(app: &mut App) {
 }
 
 fn redo(app: &mut App) {
+    if crate::collab::intercept_undo(app, true) {
+        return;
+    }
     let Some((pres, active, selected)) = app.slides.redo.pop() else { return };
     let current = (std::mem::replace(&mut app.slides.pres, pres), app.slides.active, app.slides.selected);
     app.slides.undo.push(current);

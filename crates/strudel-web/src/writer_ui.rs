@@ -1753,7 +1753,8 @@ fn review_panel(st: &WriterState) -> String {
     <button class="rbtn keep-focus" data-action="writer:spell-open" title="Rechtschreibfenster öffnen: Fehler der Reihe nach prüfen, Wörterbuch verwalten">{check}<span class="lbl">Rechtschreibung prüfen …</span></button>
     <button class="rbtn keep-focus {act_spell}" data-action="writer:spellcheck" title="Rote Wellenlinien ein-/ausschalten">{check}<span class="lbl">Wellenlinien</span></button>
   </div><div class="rgroup-label">Prüfung</div></div>
-  <div class="rgroup low"><div class="rgroup-body"><div class="hint">Eigene Prüfung (Deutsch) mit Häufigkeitsliste, läuft offline im Browser. Rechter Mausklick auf ein markiertes Wort zeigt Vorschläge.</div></div><div class="rgroup-label">Hinweis</div></div>
+  <div class="rgroup low"><div class="rgroup-body"><div class="hint">Eigene Prüfung für Deutsch und Englisch (Häufigkeitslisten, läuft offline im Browser). In Russisch ist die Prüfung aus – keine roten Wellenlinien. Rechter Mausklick auf ein markiertes Wort zeigt Vorschläge.</div></div><div class="rgroup-label">Hinweis</div></div>
+  {collab}
 </div>"##,
         words = st.doc.word_count(),
         chars = st.doc.char_count(),
@@ -1781,6 +1782,7 @@ fn review_panel(st: &WriterState) -> String {
         acca = icon("check"),
         reja = icon("trash"),
         track_author = dom::esc(if st.track_author.trim().is_empty() { "StrudelOffice" } else { st.track_author.trim() }),
+        collab = crate::collab::ribbon_group("writer"),
     )
 }
 
@@ -1841,6 +1843,7 @@ pub fn render(app: &mut App) {
     // große Seiteninhalt ins DOM kommt. Sonst würde fit_ribbon die ganze Seite
     // vermessen und beim Öffnen eines großen Dokuments viel Zeit kosten.
     dom::root().set_inner_html(&head);
+    crate::i18n::localize_element(&dom::root());
     let tf = dom::now_ms();
     let defer_fit = app.writer.skip_restore_once && app.writer.doc.total_chars() > 50_000;
     if defer_fit {
@@ -1856,6 +1859,7 @@ pub fn render(app: &mut App) {
     let defer_fit_early = app.writer.skip_restore_once && app.writer.doc.total_chars() > 50_000;
     FAST_OPEN_VIS.store(defer_fit_early, std::sync::atomic::Ordering::SeqCst);
     let _ = dom::root().insert_adjacent_html("beforeend", &body);
+    crate::i18n::localize_element(&dom::root());
     if let Some(page) = dom::el_by_id::<HtmlElement>("w-page") {
         mark_many_pages(&page);
     }
@@ -1972,7 +1976,12 @@ fn update_status(st: &WriterState) {
     st.stat_chars.set(chars);
     st.stat_valid.set(true);
     dom::set_text("sb-writer-left", &format!("Seite {current} von {total} · {words} Wörter · {chars} Zeichen"));
-    dom::set_text("sb-writer-lang", &st.spell_lang);
+    let label = crate::i18n::proofing_label();
+    if crate::i18n::current() == crate::i18n::Language::Ru {
+        dom::set_text("sb-writer-lang", &format!("{} {}", label, crate::i18n::tr("· ohne Prüfung")));
+    } else {
+        dom::set_text("sb-writer-lang", label);
+    }
 }
 
 fn page_count(st: &WriterState) -> usize {
@@ -2954,6 +2963,7 @@ fn render_page(app: &mut App, sel: (usize, usize)) {
 
 pub fn autosave(app: &App) {
     dom::storage_set(STORE_WRITER, &app.writer.doc.to_json());
+    crate::collab::touch();
 }
 
 /// Genauere Menüband-Anpassung etwas später (einmalig 150 ms nach dem Öffnen).
@@ -3009,10 +3019,125 @@ fn clear_spell_highlights() {
 /// Aktualisiert die roten Wellenlinien (CSS Custom Highlight API) und die
 /// Fehlerliste. Das DOM wird nicht verändert, deshalb bleibt der Schreibzeiger
 /// beim Tippen stehen und die Darstellung kostet keinen Neuaufbau der Seite.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SpellMode {
+    Full,
+    VisibleKeepAfter,
+    VisibleDropAfter,
+}
+
+/// Liefert den Absatzbereich, der im Writer-Fenster sichtbar ist (mit kleinem
+/// Rand). Für große Dokumente wird nur dieser Bereich geprüft.
+fn visible_para_range(app: &App) -> Option<(usize, usize)> {
+    let n = app.writer.doc.paragraphs.len();
+    if n == 0 {
+        return None;
+    }
+    let f = js_sys::Function::new_with_args(
+        "",
+        r#"var page=document.getElementById('w-page');var sc=document.getElementById('w-scroll');
+if(!page||!sc)return null;
+var list=page.querySelectorAll('.w-p[data-pi]');var len=list.length;
+if(!len)return null;
+var sr=sc.getBoundingClientRect();var margin=140;
+var top=sr.top-margin,bottom=sr.bottom+margin;
+function rect(i){return list[i].getBoundingClientRect();}
+var lo=0,hi=len;while(lo<hi){var m=(lo+hi)>>1;if(rect(m).bottom<top)lo=m+1;else hi=m;}
+var first=lo;
+lo=0;hi=len;while(lo<hi){var m=(lo+hi)>>1;if(rect(m).top<=bottom)lo=m+1;else hi=m;}
+var last=lo-1;
+if(first>=len||last<0||last<first)return null;
+var a=parseInt(list[first].getAttribute('data-pi'),10),b=parseInt(list[last].getAttribute('data-pi'),10);
+if(isNaN(a)||isNaN(b))return null;return [a,b];"#,
+    );
+    if let Ok(res) = f.call0(&JsValue::NULL) {
+        if !res.is_null() {
+            if let Ok(arr) = res.dyn_into::<js_sys::Array>() {
+                if let (Some(a), Some(b)) = (arr.get(0).as_f64(), arr.get(1).as_f64()) {
+                    let a = (a.max(0.0) as usize).min(n - 1);
+                    let b = (b.max(0.0) as usize).min(n - 1);
+                    if a <= b {
+                        return Some((a, b));
+                    }
+                }
+            }
+        }
+    }
+    // Rückfall: um den Schreibzeiger herum prüfen.
+    let (sp, _) = app.writer.doc.locate(app.writer.sel.0.min(app.writer.doc.total_chars()));
+    Some((sp.saturating_sub(3), (sp + 3).min(n - 1)))
+}
+
+/// Aktualisiert die roten Wellenlinien (CSS Custom Highlight API) und die
+/// Fehlerliste. Das DOM wird nicht verändert, deshalb bleibt der Schreibzeiger
+/// beim Tippen stehen und die Darstellung kostet keinen Neuaufbau der Seite.
 pub fn refresh_spell_highlights(app: &mut App) {
+    refresh_spell_highlights_impl(app, SpellMode::Full);
+}
+
+/// Prüft nur die sichtbaren Absätze; Fehler außerhalb bleiben bei unverändertem
+/// Dokument (Scrollen) erhalten und werden beim Tippen nach dem Bearbeitungspunkt
+/// verworfen, damit keine veralteten Offsets stehen bleiben.
+pub fn refresh_spell_highlights_visible(app: &mut App) {
+    refresh_spell_highlights_impl(app, SpellMode::VisibleDropAfter);
+}
+
+fn refresh_spell_highlights_visible_scroll(app: &mut App) {
+    refresh_spell_highlights_impl(app, SpellMode::VisibleKeepAfter);
+}
+
+fn refresh_spell_highlights_impl(app: &mut App, mode: SpellMode) {
     let t0 = dom::now_ms();
-    let spellcheck = app.writer.spellcheck;
-    let mut errs = spell::check_document(&app.writer.doc, &app.writer.spell_dict, &app.writer.spell_ignored_words);
+    let lang = crate::i18n::current();
+    // Deutsch und Englisch werden geprüft; Russisch bleibt vorerst aus.
+    let spellcheck = app.writer.spellcheck && spell::is_supported(lang);
+    let winv = JsValue::from(dom::win());
+    if !spellcheck {
+        app.writer.spell_errors.clear();
+        clear_spell_highlights();
+        let _ = js_sys::Reflect::set(&winv, &JsValue::from_str("__strudelSpellMs"), &JsValue::from_f64(dom::now_ms() - t0));
+        let _ = js_sys::Reflect::set(&winv, &JsValue::from_str("__strudelSpellErrors"), &JsValue::from_f64(0.0));
+        let _ = js_sys::Reflect::set(&winv, &JsValue::from_str("__strudelSpellScope"), &JsValue::from_str("off"));
+        let _ = js_sys::Reflect::set(&winv, &JsValue::from_str("__strudelSpellParas"), &JsValue::from_f64(0.0));
+        return;
+    }
+    let doc = &app.writer.doc;
+    let nparas = doc.paragraphs.len();
+    let (mut errs, scope, checked_paras) = match mode {
+        SpellMode::Full => (
+            spell::check_document_in(lang, doc, &app.writer.spell_dict, &app.writer.spell_ignored_words),
+            "full",
+            nparas,
+        ),
+        SpellMode::VisibleDropAfter | SpellMode::VisibleKeepAfter => {
+            let (start, end) = visible_para_range(app).unwrap_or((0, nparas.saturating_sub(1)));
+            let fresh = spell::check_paragraph_range_in(
+                lang,
+                doc,
+                start,
+                end,
+                &app.writer.spell_dict,
+                &app.writer.spell_ignored_words,
+            );
+            // Fehler vor dem sichtbaren Bereich hatten unveränderte Offsets;
+            // beim Scrollen bleiben auch die Fehler danach gültig. Beim Tippen
+            // werden Fehler nach dem Bereich verworfen (Offsets könnten sich
+            // verschoben haben) und beim nächsten Sichtbarwerden neu geprüft.
+            let mut merged: Vec<SpellError> = app
+                .writer
+                .spell_errors
+                .iter()
+                .filter(|e| {
+                    let (pi, _) = doc.locate(e.start.min(doc.total_chars()));
+                    pi < start || (mode == SpellMode::VisibleKeepAfter && pi > end)
+                })
+                .cloned()
+                .collect();
+            merged.extend(fresh);
+            merged.sort_by_key(|e| e.start);
+            (merged, "visible", end.saturating_sub(start) + 1)
+        }
+    };
     if !app.writer.spell_ignored_at.is_empty() {
         let ignored_at = &app.writer.spell_ignored_at;
         errs.retain(|e| {
@@ -3020,16 +3145,14 @@ pub fn refresh_spell_highlights(app: &mut App) {
             !ignored_at.iter().any(|(s, w)| *s == e.start && *w == wl)
         });
     }
+    let core_ms = dom::now_ms() - t0;
     app.writer.spell_errors = errs.clone();
-    let winv = JsValue::from(dom::win());
-    let _ = js_sys::Reflect::set(&winv, &JsValue::from_str("__strudelSpellMs"), &JsValue::from_f64(dom::now_ms() - t0));
-    let _ = js_sys::Reflect::set(&winv, &JsValue::from_str("__strudelSpellCoreMs"), &JsValue::from_f64(dom::now_ms() - t0));
+    let _ = js_sys::Reflect::set(&winv, &JsValue::from_str("__strudelSpellMs"), &JsValue::from_f64(core_ms));
+    let _ = js_sys::Reflect::set(&winv, &JsValue::from_str("__strudelSpellCoreMs"), &JsValue::from_f64(core_ms));
     let _ = js_sys::Reflect::set(&winv, &JsValue::from_str("__strudelSpellErrors"), &JsValue::from_f64(errs.len() as f64));
+    let _ = js_sys::Reflect::set(&winv, &JsValue::from_str("__strudelSpellScope"), &JsValue::from_str(scope));
+    let _ = js_sys::Reflect::set(&winv, &JsValue::from_str("__strudelSpellParas"), &JsValue::from_f64(checked_paras as f64));
     let tmap = dom::now_ms();
-    if !spellcheck {
-        clear_spell_highlights();
-        return;
-    }
     let Some(page) = dom::el_by_id::<HtmlElement>("w-page") else {
         clear_spell_highlights();
         return;
@@ -3082,19 +3205,32 @@ pub fn refresh_spell_highlights(app: &mut App) {
         }
     }
     set_spell_highlight_js(ranges);
-    let _ = js_sys::Reflect::set(&winv, &JsValue::from_str("__strudelSpellMapMs"), &JsValue::from_f64(dom::now_ms() - tmap));
-    let _ = js_sys::Reflect::set(&winv, &JsValue::from_str("__strudelSpellMs"), &JsValue::from_f64(dom::now_ms() - t0));
+    let map_ms = dom::now_ms() - tmap;
+    let total_ms = dom::now_ms() - t0;
+    let _ = js_sys::Reflect::set(&winv, &JsValue::from_str("__strudelSpellMapMs"), &JsValue::from_f64(map_ms));
+    let _ = js_sys::Reflect::set(&winv, &JsValue::from_str("__strudelSpellMs"), &JsValue::from_f64(total_ms));
+    if mode == SpellMode::Full {
+        let _ = js_sys::Reflect::set(&winv, &JsValue::from_str("__strudelSpellFullMs"), &JsValue::from_f64(total_ms));
+        let _ = js_sys::Reflect::set(&winv, &JsValue::from_str("__strudelSpellFullCoreMs"), &JsValue::from_f64(core_ms));
+        let _ = js_sys::Reflect::set(&winv, &JsValue::from_str("__strudelSpellFullMapMs"), &JsValue::from_f64(map_ms));
+    } else {
+        let _ = js_sys::Reflect::set(&winv, &JsValue::from_str("__strudelSpellVisibleMs"), &JsValue::from_f64(total_ms));
+    }
 }
 
 /// Prüft nach einer kurzen Schreibpause. Während schnellen Tippens läuft kein
 /// vollständiger Durchlauf; der Schreibzeiger wird nie angefasst.
-fn schedule_spell_refresh() {
+fn schedule_spell_refresh_kind(typing: bool) {
     let gen = SPELL_GEN.fetch_add(1, Ordering::SeqCst) + 1;
     let cb = Closure::once_into_js(move || {
         if SPELL_GEN.load(Ordering::SeqCst) == gen {
             crate::with_app(|app| {
                 if app.view == View::Writer {
-                    refresh_spell_highlights(app);
+                    if typing {
+                        refresh_spell_highlights_visible(app);
+                    } else {
+                        refresh_spell_highlights_visible_scroll(app);
+                    }
                     if app.writer.spell_open {
                         render_spell_ui(app);
                     }
@@ -3103,6 +3239,21 @@ fn schedule_spell_refresh() {
         }
     });
     let _ = dom::win().set_timeout_with_callback_and_timeout_and_arguments_0(cb.unchecked_ref(), 180);
+}
+
+/// Nach einer Tipppause: nur sichtbare Absätze prüfen.
+fn schedule_spell_refresh() {
+    schedule_spell_refresh_kind(true);
+}
+
+/// Nach dem Scrollen: sichtbare Absätze prüfen, Dokument ist unverändert.
+pub fn on_writer_scroll(app: &mut App) {
+    if app.view != View::Writer || app.writer.tab == "file" {
+        return;
+    }
+    if app.writer.spellcheck && spell::is_supported(crate::i18n::current()) {
+        schedule_spell_refresh_kind(false);
+    }
 }
 
 fn spell_flat_at_client(page: &HtmlElement, x: f64, y: f64) -> Option<usize> {
@@ -3118,6 +3269,14 @@ fn spell_flat_at_client(page: &HtmlElement, x: f64, y: f64) -> Option<usize> {
         return None;
     }
     dom_point_offset(page, &node, off)
+}
+
+fn spell_suggestions(word: &str, dict: &[String], limit: usize) -> Vec<String> {
+    spell::suggestions_in(crate::i18n::current(), word, dict, limit)
+}
+
+fn spell_find_word_ranges(doc: &Document, word: &str) -> Vec<(usize, usize)> {
+    spell::find_word_ranges_in(crate::i18n::current(), doc, word)
 }
 
 fn spell_ctx_html(ctx: &SpellCtx) -> String {
@@ -3167,7 +3326,7 @@ pub fn spell_context_menu(app: &mut App, x: f64, y: f64) -> Option<String> {
         .find(|e| flat >= e.start && flat < e.end)
         .or_else(|| st.spell_errors.iter().find(|e| flat == e.end))
         .cloned()?;
-    let sug = spell::suggestions(&err.word, &st.spell_dict, 3);
+    let sug = spell_suggestions(&err.word, &st.spell_dict, 3);
     let ctx = SpellCtx { word: err.word, start: err.start, end: err.end, suggestions: sug };
     let html = spell_ctx_html(&ctx);
     st.spell_ctx = Some(ctx);
@@ -3184,7 +3343,7 @@ fn current_spell_error(st: &WriterState) -> Option<SpellError> {
 
 fn set_spell_input_for_current(st: &mut WriterState) {
     st.spell_word_input = current_spell_error(st)
-        .and_then(|e| spell::suggestions(&e.word, &st.spell_dict, 3).into_iter().next())
+        .and_then(|e| spell_suggestions(&e.word, &st.spell_dict, 3).into_iter().next())
         .unwrap_or_default();
 }
 
@@ -3201,13 +3360,21 @@ fn spell_dialog_html(st: &WriterState) -> String {
     let idx = if len == 0 { 0 } else { st.spell_idx.min(len - 1) };
     let cur = current_spell_error(st);
     let count = if len == 0 { "Fehler 0 von 0".to_string() } else { format!("Fehler {} von {}", idx + 1, len) };
-    let lang_opts = ["Deutsch (Deutschland)", "Deutsch (Österreich)", "Deutsch (Schweiz)"]
+    let lang_opts = [
+        "Deutsch (Deutschland)",
+        "Deutsch (Österreich)",
+        "Deutsch (Schweiz)",
+        "English (United States)",
+        "English (United Kingdom)",
+        "Русский (Россия)",
+    ]
         .iter()
-        .map(|l| format!("<option value=\"{l}\"{}>{l}</option>", if *l == st.spell_lang { " selected" } else { "" }))
+        .map(|l| format!("<option value=\"{l}\" data-i18n=\"off\"{}>{l}</option>", if *l == st.spell_lang { " selected" } else { "" }))
         .collect::<String>();
+    let spell_on = spell::is_supported(crate::i18n::current());
     let mut main = String::new();
     if let Some(err) = &cur {
-        let sug = spell::suggestions(&err.word, &st.spell_dict, 3);
+        let sug = spell_suggestions(&err.word, &st.spell_dict, 3);
         let sug_btns = if sug.is_empty() {
             "<span class=\"w-sp-nosug\">Keine Vorschläge</span>".to_string()
         } else {
@@ -3238,6 +3405,8 @@ fn spell_dialog_html(st: &WriterState) -> String {
             dom::esc(&st.spell_word_input),
             sug_btns
         ));
+    } else if !spell_on {
+        main.push_str("<p id=\"w-sp-off\" class=\"w-sp-empty w-sp-off\">Die Rechtschreibprüfung ist für Deutsch und Englisch verfügbar. In Russisch sind die roten Wellenlinien aus.</p>");
     } else {
         main.push_str("<p id=\"w-sp-empty\" class=\"w-sp-empty\">Keine Rechtschreibfehler gefunden.</p>");
     }
@@ -3291,6 +3460,7 @@ pub fn render_spell_ui(app: &App) {
 }
 
 fn spell_open(app: &mut App) {
+    app.writer.spell_lang = crate::i18n::proofing_label().to_string();
     if app.writer.tab == "file" {
         app.writer.tab = "review".to_string();
     } else {
@@ -3331,7 +3501,7 @@ fn spell_replace_all_word(app: &mut App, old_word: &str, repl: &str) -> usize {
     if repl.trim().is_empty() || repl.trim() == old_word {
         return 0;
     }
-    let ranges = spell::find_word_ranges(&app.writer.doc, old_word);
+    let ranges = spell_find_word_ranges(&app.writer.doc, old_word);
     if ranges.is_empty() {
         return 0;
     }
@@ -3449,7 +3619,7 @@ fn spell_action(app: &mut App, sub: &str) {
         s if s.starts_with("sug:") => {
             let i = s.trim_start_matches("sug:").parse::<usize>().unwrap_or(0);
             let val = current_spell_error(&app.writer)
-                .and_then(|e| spell::suggestions(&e.word, &app.writer.spell_dict, 3).get(i).cloned());
+                .and_then(|e| spell_suggestions(&e.word, &app.writer.spell_dict, 3).get(i).cloned());
             if let Some(v) = val {
                 app.writer.spell_word_input = v;
                 render_spell_ui(app);
@@ -3460,7 +3630,7 @@ fn spell_action(app: &mut App, sub: &str) {
             let old_idx = app.writer.spell_idx;
             let mut repl = dom::input_value("w-sp-word").trim().to_string();
             if repl.is_empty() {
-                repl = spell::suggestions(&err.word, &app.writer.spell_dict, 3).into_iter().next().unwrap_or_default();
+                repl = spell_suggestions(&err.word, &app.writer.spell_dict, 3).into_iter().next().unwrap_or_default();
             }
             app.writer.spell_word_input = repl.clone();
             if spell_replace_one(app, err.start, err.end, &repl, &err.word) {
@@ -3473,7 +3643,7 @@ fn spell_action(app: &mut App, sub: &str) {
             let old_idx = app.writer.spell_idx;
             let mut repl = dom::input_value("w-sp-word").trim().to_string();
             if repl.is_empty() {
-                repl = spell::suggestions(&err.word, &app.writer.spell_dict, 3).into_iter().next().unwrap_or_default();
+                repl = spell_suggestions(&err.word, &app.writer.spell_dict, 3).into_iter().next().unwrap_or_default();
             }
             let n = spell_replace_all_word(app, &err.word, &repl);
             if n > 0 {
@@ -4518,6 +4688,9 @@ fn apply_style(app: &mut App, id: &str) {
 }
 
 fn undo(app: &mut App) {
+    if crate::collab::intercept_undo(app, false) {
+        return;
+    }
     if app.writer.merge_view {
         return;
     }
@@ -4539,6 +4712,9 @@ fn undo(app: &mut App) {
 }
 
 fn redo(app: &mut App) {
+    if crate::collab::intercept_undo(app, true) {
+        return;
+    }
     if app.writer.merge_view {
         return;
     }

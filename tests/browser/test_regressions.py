@@ -42,26 +42,6 @@ def run():
         click(p, '[data-action="writer:tab:sendungen"]', 400)
         tip = p.locator('[data-action="writer:rc:ph:open"]').get_attribute("title") or ""
         check("EN ribbon placeholder tooltip", "«Name»" in tip and "«City»" in tip and "«Ort»" not in tip, tip)
-        # spell context menu EN
-        wait(p, 700)
-        got = None
-        for i in range(6):
-            xy = p.evaluate("""(i) => {
-              const ps=Array.from(document.querySelectorAll('#w-page .w-p'));
-              const el=ps[i % ps.length]; if(!el) return null;
-              el.scrollIntoView({block:'center'});
-              const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT); let n;
-              while(n=w.nextNode()){ const t=n.textContent; const m=/[A-Za-zÄÖÜäöüß]{5,}/.exec(t); if(m){ const r=document.createRange(); r.setStart(n,m.index); r.setEnd(n,m.index+m[0].length); const b=r.getBoundingClientRect(); if(b.width>0) return [b.left+b.width/2,b.top+b.height/2]; } }
-              return null; }""", i)
-            if not xy: continue
-            p.mouse.click(xy[0], xy[1], button="right"); wait(p,350)
-            if p.locator("#ctx-menu .ctx-title").count():
-                got = text(p, "#ctx-menu"); break
-            p.keyboard.press("Escape"); wait(p,150)
-        check("EN spell ctx menu found", got is not None, str(got))
-        if got:
-            check("EN spell ctx menu localized", "Spelling" in got and "Replace All" in got and "Add to dictionary" in got and "Ignore" in got and "Rechtschreibung" not in got and "Ignorieren" not in got and "Alle ersetzen" not in got, got)
-        p.keyboard.press("Escape"); wait(p,200)
         # recipients live switch
         click(p, '[data-action="writer:rc:open"]', 450) if p.locator('[data-action="writer:rc:open"]').count() else click(p, '[data-action="writer:rc:list"]', 450)
         vals_en = [p.locator(f"#w-rc-0-{k}").input_value() for k in ["salutation","name","street","plz","city"]]
@@ -127,6 +107,38 @@ def run():
             check("RU crop tooltips localized RU", len(crops_ru)>=1 and all(("Тянуть" in x or "Потяните" in x) and "обрезать" in x for x in crops_ru), str(crops_ru))
         except Exception as e:
             check("image insertion test", False, repr(e))
+        ctx.close()
+
+        # ================= WRITER EN spelling menu (P15) =================
+        ctx, p = new_page(browser, "en")
+        click(p, '[data-action="home:new:writer"]', 800); p.wait_for_selector("#w-page", timeout=10000); wait(p,500)
+        p.evaluate("""() => {
+          const pg=document.querySelector('#w-page'); if(!pg) return; pg.focus();
+          const nodes=[]; const w=document.createTreeWalker(pg,NodeFilter.SHOW_TEXT); let n;
+          while((n=w.nextNode())){ if(n.nodeValue && n.nodeValue.length) nodes.push(n); }
+          if(!nodes.length) return;
+          const r=document.createRange(); r.setStart(nodes[0],0); r.setEnd(nodes[nodes.length-1], nodes[nodes.length-1].nodeValue.length);
+          const s=getSelection(); s.removeAllRanges(); s.addRange(r);
+        }""")
+        wait(p, 150); p.keyboard.press("Backspace"); wait(p, 300)
+        p.locator("#w-page").click(); wait(p, 120)
+        p.keyboard.type("This is teh speling test."); wait(p, 850)
+        hl = p.evaluate("() => (window.CSS && CSS.highlights && CSS.highlights.has('wspell')) ? Array.from(CSS.highlights.get('wspell')).map(r => r.toString()) : []")
+        check("EN spell typos highlighted", "teh" in hl and "speling" in hl, str(hl))
+        xy = p.evaluate("""() => {
+          const page=document.querySelector('#w-page'); if(!page) return null;
+          const w=document.createTreeWalker(page,NodeFilter.SHOW_TEXT); let n;
+          while((n=w.nextNode())){ const t=n.textContent||''; const i=t.indexOf('speling'); if(i>=0){ if(n.parentElement) n.parentElement.scrollIntoView({block:'center'}); const r=document.createRange(); r.setStart(n,i); r.setEnd(n,i+7); const b=r.getBoundingClientRect(); if(b.width>0) return [b.left+b.width/2,b.top+b.height/2]; } }
+          return null; }""")
+        got = None
+        if xy:
+            p.mouse.click(xy[0], xy[1], button="right"); wait(p, 350)
+            if p.locator("#ctx-menu .ctx-title").count():
+                got = text(p, "#ctx-menu")
+        check("EN spell ctx menu found", got is not None, str(got))
+        if got:
+            check("EN spell ctx menu localized", "Spelling" in got and "Replace All" in got and "Add to dictionary" in got and "Ignore" in got and "Rechtschreibung" not in got and "Ignorieren" not in got and "Alle ersetzen" not in got, got)
+        p.keyboard.press("Escape"); wait(p, 200)
         ctx.close()
 
         # ================= WRITER placeholders + merge (EN/RU) =================

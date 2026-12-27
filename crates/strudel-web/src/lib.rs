@@ -2,6 +2,7 @@
 //! Writer, Calc, Slides) is written in Rust and compiled to WebAssembly.
 
 mod calc_ui;
+mod collab;
 mod dom;
 mod i18n;
 mod icons;
@@ -61,6 +62,8 @@ pub struct App {
     pub chooser_auto: Option<i18n::Language>,
     /// Settings dialog open (language section).
     pub settings_open: bool,
+    /// Collaboration dialog open (P12).
+    pub collab_open: bool,
 }
 
 thread_local! {
@@ -91,6 +94,8 @@ pub fn start() -> Result<(), JsValue> {
     let app = App::new();
     APP.with(|cell| *cell.borrow_mut() = Some(app));
     install_listeners();
+    collab::init();
+    collab::boot_restore();
     // Diagnosefunktion für die P10-Messung (alle Formeln einmal durchrechnen).
     let bench_cb = wasm_bindgen::closure::Closure::wrap(Box::new(|| calc_ui::bench_recalc_all()) as Box<dyn FnMut() -> JsValue>);
     let _ = js_sys::Reflect::set(&JsValue::from(dom::win()), &JsValue::from_str("__strudelCalcRecalcAll"), bench_cb.as_ref().unchecked_ref());
@@ -120,6 +125,7 @@ impl App {
             chooser: if first_run { Some(lang) } else { None },
             chooser_auto: detected,
             settings_open: false,
+            collab_open: false,
         }
     }
 
@@ -155,6 +161,7 @@ impl App {
             View::Slides => slides_ui::render(self),
         }
         render_modal(self);
+        crate::collab::after_render(self);
     }
 
     fn render_home(&mut self) {
@@ -170,6 +177,7 @@ impl App {
     }
 
     fn go_home(&mut self) {
+        crate::collab::leave_on_nav();
         slides_ui::exit_present(self);
         if self.view == View::Slides {
             slides_ui::action(self, "present:exit");
@@ -254,6 +262,10 @@ impl App {
             if let Some(lang) = i18n::Language::from_tag(code) {
                 self.set_language(lang);
             }
+            return;
+        }
+        if action.starts_with("collab:") {
+            crate::collab::action(self, action);
             return;
         }
         if let Some(code) = action.strip_prefix("lang:choose:") {
@@ -549,6 +561,7 @@ pub fn topbar_html(app_name: &str, title: &str, saved: &str, kind: &str) -> Stri
     } else {
         format!("<div class=\"tb-title\" data-action=\"app:rename\" data-i18n=\"off\" title=\"Klicken, um den Namen zu ändern\">{}</div>", dom::esc(title))
     };
+    let collab_html = crate::collab::topbar_html(kind);
     let saved_html = if saved.is_empty() {
         String::new()
     } else {
@@ -603,6 +616,7 @@ pub fn topbar_html(app_name: &str, title: &str, saved: &str, kind: &str) -> Stri
   <div class="tb-logo"><img src="assets/logo.svg" alt="StrudelOffice Logo"></div>
   <div class="tb-apps"><span class="tb-brand">StrudelOffice</span><span class="tb-appname">{app_name}</span></div>
   {title_html}
+  {collab_html}
   {saved_html}
   {quick_html}
   <div class="tb-spacer"></div>
@@ -616,6 +630,7 @@ pub fn topbar_html(app_name: &str, title: &str, saved: &str, kind: &str) -> Stri
         launcher = launcher,
         app_name = dom::esc(app_name),
         title_html = title_html,
+        collab_html = collab_html,
         saved_html = saved_html,
         quick_html = quick_html,
         lang_html = lang_html,
@@ -848,7 +863,7 @@ fn hide_lang_menu() {
     }
 }
 
-fn render_modal(app: &App) {
+pub(crate) fn render_modal(app: &App) {
     // First launch: language chooser takes precedence over everything else.
     if app.first_run {
         if let Some(root) = dom::el_by_id::<HtmlElement>("modal-root") {
@@ -893,6 +908,11 @@ fn render_modal(app: &App) {
     // Fenster „Folienmaster“ (Slides, Register „Ansicht“) lebt ebenfalls in #modal-root.
     if app.modal.is_none() && app.view == View::Slides && app.slides.master_open {
         crate::slides_ui::render_master_ui(app);
+        return;
+    }
+    // Gemeinsame Sitzung (P12) lebt ebenfalls in #modal-root.
+    if app.modal.is_none() && app.collab_open && app.view != View::Home {
+        dom::set_html("modal-root", &crate::collab::dialog_html(app));
         return;
     }
     let html = match &app.modal {
@@ -1900,6 +1920,7 @@ fn install_listeners() {
         with_app(|app| {
             if app.view == View::Writer {
                 writer_ui::on_selection_change(app);
+                crate::collab::presence_changed();
             }
         });
     });
@@ -1912,6 +1933,8 @@ fn install_listeners() {
                     calc_ui::on_scroll(app);
                 }
             });
+        } else if target.id() == "w-scroll" {
+            with_app(|app| writer_ui::on_writer_scroll(app));
         }
     });
 

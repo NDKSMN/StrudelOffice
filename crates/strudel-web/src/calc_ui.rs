@@ -630,9 +630,11 @@ fn review_panel() -> String {
     <button class="rbtn keep-focus" data-action="calc:toggle-formulas" title="Formeln statt Ergebnisse anzeigen">{fx}<span class="lbl">Formeln anzeigen</span></button>
   </div><div class="rgroup-label">Prüfen</div></div>
   <div class="rgroup"><div class="rgroup-body"><div class="hint">Fehler wie #DIV/0!, #BEZUG!, #WERT!, #NAME? oder #ZAHL! werden direkt in der Zelle angezeigt. „Fehler prüfen“ springt zur ersten betroffenen Zelle.</div></div><div class="rgroup-label">Hinweis</div></div>
+  {collab}
 </div>"##,
         redo = icon("redo"),
         fx = icon("fx"),
+        collab = crate::collab::ribbon_group("calc"),
     )
 }
 
@@ -1947,6 +1949,7 @@ pub fn bench_recalc_all() -> JsValue {
 
 pub fn autosave(app: &App) {
     dom::storage_set(STORE_CALC, &app.calc.wb.to_json());
+    crate::collab::touch();
 }
 
 fn refresh_all(app: &mut App) {
@@ -4484,6 +4487,9 @@ pub fn on_file_loaded(app: &mut App, name: &str, content: &str) {
 }
 
 fn undo(app: &mut App) {
+    if crate::collab::intercept_undo(app, false) {
+        return;
+    }
     let Some(change) = app.calc.undo.pop() else { return };
     apply_change(&mut app.calc, &change, false);
     app.calc.redo.push(change);
@@ -4501,6 +4507,9 @@ fn undo(app: &mut App) {
 }
 
 fn redo(app: &mut App) {
+    if crate::collab::intercept_undo(app, true) {
+        return;
+    }
     let Some(change) = app.calc.redo.pop() else { return };
     apply_change(&mut app.calc, &change, true);
     app.calc.undo.push(change);
