@@ -1613,6 +1613,15 @@ impl Workbook {
         serde_json::to_string(self).unwrap_or_default()
     }
 
+    /// Clean untrusted workbook data from every load path (file, draft or
+    /// collaboration snapshot): sheet/cell/rule caps and strict colors.
+    pub fn sanitize_untrusted(&mut self) {
+        if self.sheets.is_empty() {
+            self.sheets.push(Sheet::new(&crate::i18n::t("Tabelle1")));
+        }
+        self.sanitize_loaded();
+    }
+
     pub fn from_json(json: &str) -> Result<Workbook, String> {
         if !json.trim_start_matches('\u{feff}').trim_start().starts_with('{') {
             return Err("Die Datei ist beschädigt oder keine gültige Calc-Arbeitsmappe.".to_string());
@@ -1622,10 +1631,7 @@ impl Workbook {
         if wb.format != CALC_FORMAT {
             return Err(format!("Die Datei gehört zu einem anderen Programm (Format „{}“).", wb.format));
         }
-        if wb.sheets.is_empty() {
-            wb.sheets.push(Sheet::new(&crate::i18n::t("Tabelle1")));
-        }
-        wb.sanitize_loaded();
+        wb.sanitize_untrusted();
         Ok(wb)
     }
 
@@ -4043,6 +4049,19 @@ mod tests {
         assert_eq!(sh.col_widths.get(&1), Some(&600.0));
         assert!(sh.col_widths.get(&300).is_none());
         assert_eq!(sh.print_area, Some([1, 1, MAX_ROWS, MAX_COLS]));
+    }
+
+    #[test]
+    fn sanitize_untrusted_caps_collab_snapshots() {
+        let sheets: Vec<String> = (0..(MAX_SHEETS + 5)).map(|i| format!(r#"{{"name":"S{i}"}}"#)).collect();
+        let json = format!(
+            r#"{{"format":"strudel-calc","version":1,"name":"X","active":9999,"sheets":[{}]}}"#,
+            sheets.join(",")
+        );
+        let mut wb: Workbook = serde_json::from_str(&json).unwrap();
+        wb.sanitize_untrusted();
+        assert_eq!(wb.sheets.len(), MAX_SHEETS);
+        assert!(wb.active < wb.sheets.len());
     }
 
     #[test]

@@ -3085,6 +3085,36 @@ impl Document {
         }
     }
 
+    /// Clean untrusted document data from every load path (file, draft or
+    /// collaboration snapshot): size caps, normalization and strict colors/images.
+    pub fn sanitize_untrusted(&mut self) {
+        if self.paragraphs.is_empty() {
+            self.paragraphs.push(Paragraph::new());
+        }
+        self.sanitize_loaded();
+        self.normalize();
+        for p in &mut self.paragraphs {
+            crate::safety::clean_color(&mut p.border);
+            for r in &mut p.runs {
+                crate::safety::clean_color(&mut r.color);
+                crate::safety::clean_color(&mut r.highlight);
+                crate::safety::clean_image(&mut r.image);
+            }
+        }
+        for tb in &mut self.textboxes {
+            crate::safety::clean_color(&mut tb.border);
+            crate::safety::clean_color(&mut tb.fill);
+        }
+        for sh in &mut self.shapes {
+            if !sh.fill.trim().is_empty() {
+                crate::safety::clean_color_or(&mut sh.fill, "");
+            }
+            if !sh.line.trim().is_empty() {
+                crate::safety::clean_color_or(&mut sh.line, "#2b579a");
+            }
+        }
+    }
+
     pub fn from_json(json: &str) -> Result<Document, String> {
         // serde would also accept a bare list for a struct with defaults, so
         // insist on a JSON object first: every save file is an object.
@@ -3096,31 +3126,7 @@ impl Document {
         if doc.format != WRITER_FORMAT {
             return Err(format!("Die Datei gehört zu einem anderen Programm (Format „{}“).", doc.format));
         }
-        if doc.paragraphs.is_empty() {
-            doc.paragraphs.push(Paragraph::new());
-        }
-        doc.sanitize_loaded();
-        doc.normalize();
-        for p in &mut doc.paragraphs {
-            crate::safety::clean_color(&mut p.border);
-            for r in &mut p.runs {
-                crate::safety::clean_color(&mut r.color);
-                crate::safety::clean_color(&mut r.highlight);
-                crate::safety::clean_image(&mut r.image);
-            }
-        }
-        for tb in &mut doc.textboxes {
-            crate::safety::clean_color(&mut tb.border);
-            crate::safety::clean_color(&mut tb.fill);
-        }
-        for sh in &mut doc.shapes {
-            if !sh.fill.trim().is_empty() {
-                crate::safety::clean_color_or(&mut sh.fill, "");
-            }
-            if !sh.line.trim().is_empty() {
-                crate::safety::clean_color_or(&mut sh.line, "#2b579a");
-            }
-        }
+        doc.sanitize_untrusted();
         Ok(doc)
     }
 }

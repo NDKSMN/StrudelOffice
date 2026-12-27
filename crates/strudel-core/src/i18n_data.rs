@@ -1608,7 +1608,7 @@ pub static EN_PATTERNS: &[(&str, &str)] = &[
     ("{} Zeilen · {} Zellen ({} Formeln) · Aufbau {} ms · erstes Rechnen {} ms · Neu rechnen nach 1 Änderung {} ms · Lesen ohne Änderung (Cache) {} ms · Speichern {} ms · Laden {} ms · JSON {} · {} Zellen geladen · Prüfsumme {}", "{0} rows · {1} cells ({2} formulas) · setup {3} ms · first calculation {4} ms · recalculation after 1 change {5} ms · read without change (cache) {6} ms · save {7} ms · load {8} ms · JSON {9} · {10} cells loaded · checksum {11}"),
     ("{} Zelle(n) eingefügt.", "{0} {0:cell|cells} pasted."),
     ("{} Zelle(n) gefüllt.", "{0} {0:cell|cells} filled."),
-    ("{} Zelle(n) verstoßen gegen eine Regel und sind rot markiert.", "{0} {0:cell|cells} violate a rule and are marked red."),
+    ("{} Zelle(n) verstoßen gegen eine Regel und sind rot markiert.", "{0} {0:cell violates|cells violate} a rule and {0:is|are} marked red."),
     ("{} auf der ersten Seite eingefügt (x {}, y {}).", "{0} inserted on the first page (x {1}, y {2})."),
     ("{} belegte Zellen · {} Blatt/Blätter", "{0} {0:used cell|used cells} · {1} {1:sheet|sheets}"),
     ("{} bis {}", "{0} to {1}"),

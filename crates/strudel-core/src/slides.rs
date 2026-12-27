@@ -1134,39 +1134,30 @@ impl Presentation {
         }
     }
 
-    pub fn from_json(json: &str) -> Result<Presentation, String> {
-        if !json.trim_start_matches('\u{feff}').trim_start().starts_with('{') {
-            return Err("Die Datei ist beschädigt oder keine gültige Slides-Präsentation.".to_string());
-        }
-        let mut p: Presentation = serde_json::from_str(json)
-            .map_err(|_| "Die Datei ist beschädigt oder keine gültige Slides-Präsentation.".to_string())?;
-        if p.format != SLIDES_FORMAT {
-            return Err(format!("Die Datei gehört zu einem anderen Programm (Format „{}“).", p.format));
-        }
-        if p.slides.is_empty() {
-            return Ok(Presentation::default());
-        }
-        p.sanitize_loaded();
+    /// Clean untrusted presentation data from every load path (file, draft or
+    /// collaboration snapshot): caps, unique ids and strict colors/images/classes.
+    pub fn sanitize_untrusted(&mut self) {
+        self.sanitize_loaded();
         // Guarantee unique ids and a fresh id counter.
         let mut max_id = 0u32;
-        for s in &p.slides {
+        for s in &self.slides {
             max_id = max_id.max(s.id);
             for o in &s.objects {
                 max_id = max_id.max(o.id);
             }
         }
-        p.next_id = max_id.saturating_add(1).max(1);
-        if p.width < 320.0 || p.height < 180.0 {
-            p.width = SLIDE_W;
-            p.height = SLIDE_H;
+        self.next_id = max_id.saturating_add(1).max(1);
+        if self.width < 320.0 || self.height < 180.0 {
+            self.width = SLIDE_W;
+            self.height = SLIDE_H;
         }
         // Untrusted JSON must not reach CSS/HTML attributes or class lists.
-        p.transition = valid_transition(&p.transition);
-        crate::safety::clean_color(&mut p.master.bg_color);
-        crate::safety::clean_color(&mut p.master.title_color);
-        crate::safety::clean_color(&mut p.master.body_color);
-        crate::safety::clean_image(&mut p.master.bg_image);
-        for s in &mut p.slides {
+        self.transition = valid_transition(&self.transition);
+        crate::safety::clean_color(&mut self.master.bg_color);
+        crate::safety::clean_color(&mut self.master.title_color);
+        crate::safety::clean_color(&mut self.master.body_color);
+        crate::safety::clean_image(&mut self.master.bg_image);
+        for s in &mut self.slides {
             crate::safety::clean_color(&mut s.background);
             s.animations.retain(|a| {
                 ANIM_EFFECTS.iter().any(|(id, _)| *id == a.effect) && s.objects.iter().any(|o| o.id == a.object)
@@ -1192,6 +1183,21 @@ impl Presentation {
                 }
             }
         }
+    }
+
+    pub fn from_json(json: &str) -> Result<Presentation, String> {
+        if !json.trim_start_matches('\u{feff}').trim_start().starts_with('{') {
+            return Err("Die Datei ist beschädigt oder keine gültige Slides-Präsentation.".to_string());
+        }
+        let mut p: Presentation = serde_json::from_str(json)
+            .map_err(|_| "Die Datei ist beschädigt oder keine gültige Slides-Präsentation.".to_string())?;
+        if p.format != SLIDES_FORMAT {
+            return Err(format!("Die Datei gehört zu einem anderen Programm (Format „{}“).", p.format));
+        }
+        if p.slides.is_empty() {
+            return Ok(Presentation::default());
+        }
+        p.sanitize_untrusted();
         Ok(p)
     }
 }
