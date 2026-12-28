@@ -59,8 +59,8 @@ evaluation with cache and cycle detection (`#ZKREIS!`), localized error codes,
 and over 175 functions with German, English and Russian names.
 
 Partial / missing:
-- ODS and CSV import/export are not implemented (CSV is listed in the
-  requirements table but has no code path).
+- ODS import/export is not implemented. CSV/TSV import and CSV export are
+  implemented (`csv.rs`, one sheet, values only; see STRUDELSHEETS.md).
 - Images inside sheets are not supported.
 - Autofilter is display-only (not saved or exported).
 - "Remove duplicates" is not implemented.
@@ -96,7 +96,7 @@ Partial / missing:
 | Settings (theme, recent files, recovery) | No settings dialog (removed with the language picker on purpose); drafts restore automatically |
 | Interface languages EN, DE, IT | DE, EN, RU implemented. IT is missing; RU must not be dropped without a product decision. |
 | StrudelText: ODT, true layout, endnotes | Missing / partial |
-| StrudelSheets: ODS, CSV | Missing |
+| StrudelSheets: ODS, CSV | CSV import/export done; ODS missing |
 | StrudelSlides: ODP, grouping, slide tables/charts | Missing |
 | Per-app docs (README, architecture, changelog, TODO, analysis, known issues, tests) | Added in this round under `docs/` |
 | Documentation matches code | `README.md` and `docs/OPTIK.md` are partly stale (see section 5) |

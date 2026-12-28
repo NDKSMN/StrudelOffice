@@ -11,7 +11,7 @@ The order reflects priority and risk, not only effort.
 | 2 | StrudelText core editing | Done for text, formatting, tables, images, comments, revisions, mail merge; layout is estimated |
 | 3 | StrudelSheets foundation and formula engine | Done (175+ functions, refs, ranges, recalc, errors, cache) |
 | 4 | StrudelSlides foundation | Done (slides, objects, themes, master, transitions, animations, show mode) |
-| 5 | File compatibility and import/export | Mostly done: DOCX/XLSX/PPTX + JSON; ODT/ODS/ODP, CSV open |
+| 5 | File compatibility and import/export | Mostly done: DOCX/XLSX/PPTX + JSON + CSV (Calc); ODT/ODS/ODP open |
 | 6 | Advanced features | Mostly done: pivot, validation, conditional formatting, charts, comments, track changes, mail merge, collaboration |
 | 7 | Performance, accessibility, localization | Partly done; dark theme, Italian, a11y review open |
 | 8 | Complete testing, security review, release | Security fixes applied this round; release checklist open |
@@ -41,10 +41,12 @@ The order reflects priority and risk, not only effort.
 
 ### P2 — File compatibility gaps (medium to large)
 
-1. **CSV import/export for Calc** (medium): core parser/writer (RFC 4180
-   quoting, comma/semicolon detection, decimal comma option), content
-   detection, file dialog filter, save-as entry, round-trip tests, browser
-   test. Listed in the requirements table; not implemented today.
+1. **CSV import/export for Calc** — done: `crates/strudel-core/src/csv.rs`
+   (RFC 4180 quoting, `;`/`,`/tab/`|` detection, UTF-8/UTF-16/Windows-1252,
+   dates/times/formulas recognized, limits), `.csv`/`.tsv` open via file
+   dialog and Calc Ctrl+O, save-as entry, 6 core tests, browser test
+   `test_csv.py`, EN/RU strings. Limitation: English dates export as
+   displayed text; ODS is still open.
 2. **ODS import/export for Calc, ODT for Writer, ODP for Slides** (large):
    OpenDocument is a ZIP with `content.xml`/`styles.xml`; reuse `ooxml.rs`
    ZIP and XML helpers. Start with ODS (cells, formulas, formats), then ODT

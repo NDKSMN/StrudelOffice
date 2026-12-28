@@ -5,7 +5,7 @@
 StrudelSheets is the spreadsheet of StrudelOffice. UI:
 `crates/strudel-web/src/calc_ui.rs`. Model and formula engine:
 `crates/strudel-core/src/calc.rs`. XLSX import/export:
-`crates/strudel-core/src/xlsx.rs`.
+`crates/strudel-core/src/xlsx.rs`. CSV import/export: `crates/strudel-core/src/csv.rs`.
 
 ## Architecture and data model
 
@@ -47,8 +47,13 @@ StrudelSheets is the spreadsheet of StrudelOffice. UI:
   charts (bar, line, pie; floating, movable/resizable, editable title/axes/
   legend/labels/source; XLSX round-trip); shapes (rectangle, ellipse, line,
   arrow) with fill/line colors, z-order, delete, print preview.
-- File: XLSX open/save, `.strudel.json`, print preview and print/PDF,
-  autosave.
+- File: XLSX open/save, CSV/TSV open (delimiter detection, UTF-8/UTF-16/
+  Windows-1252, RFC 4180 quoting, dates/times/formulas recognized), CSV save
+  (active sheet, displayed values instead of formulas, language-dependent
+  separator: `;` for DE/RU, `,` for EN, UTF-8 with BOM), `.strudel.json`,
+  print preview and print/PDF, autosave. CSV import cuts at 50,000 rows,
+  256 columns, 50,000 filled cells and 32,767 characters per cell and names
+  each cut in the import note.
 - Formula reference list in the UI (see README section "Excel-Funktionen").
 
 ## Security limits (updated 2026-12-28)
@@ -68,7 +73,11 @@ New: `MAX_VALIDATIONS_PER_SHEET = 256`,
 
 ## Known limitations
 
-- ODS and CSV are not supported.
+- ODS is not supported.
+- CSV has one sheet only and no formatting, formulas, column widths or
+  merged cells. Export writes the active sheet and values, not formulas.
+  English dates (`MM/DD/YYYY`) are exported as displayed and are not
+  recognized as dates on import; German dates (`TT.MM.JJJJ`) are.
 - Images on sheets are not supported; autofilter is not saved/exported.
 - Charts are limited to bar/line/pie; no chart templates.
 - Forms on sheets are limited to rectangle, ellipse, line, arrow.
@@ -80,13 +89,15 @@ New: `MAX_VALIDATIONS_PER_SHEET = 256`,
 
 ## TODO (open)
 
-- CSV import/export, then ODS import/export.
+- ODS import/export.
 - Persist autofilter; remove duplicates; images in sheets.
 - More icon-set variants; more chart types.
 - Fuzz XLSX import.
 
 ## Completed TODO
 
+- 2026-12-28: CSV import (.csv/.tsv) and CSV export (save-as entry, open
+  dialog entry, core tests, browser test `test_csv.py`).
 - 2026-12-28: validation and pivot resource limits, hash-map pivot lookup.
 - Earlier: pivot tables, data validation, charts, conditional formatting
   extras, text to columns, validation export/import, 175+ functions.
@@ -94,14 +105,19 @@ New: `MAX_VALIDATIONS_PER_SHEET = 256`,
 ## Testing
 
 - Core: 58+ tests in `calc.rs`, 15 in `xlsx.rs`, 2 round-trip tests in
-  `roundtrip.rs`; new tests
+  `roundtrip.rs`, 6 in `csv.rs` (`parses_quotes_newlines_and_detects_delimiter`,
+  `imports_values_formulas_dates_and_latin1`, `exports_with_quotes_and_round_trips`,
+  `export_uses_english_conventions_and_handles_empty_sheets`,
+  `import_enforces_limits_and_reports_truncation`,
+  `rejects_empty_binary_and_detects_names`); new tests
   `json_limits_validation_rules_formula_size_and_list_scan`,
   `pivot_compute_refuses_huge_ranges_and_too_many_labels`.
 - Browser: `test_calc_functions.py`, `test_print_import_export.py`,
-  `test_regressions.py`, `test_sheet_names.py`, `test_user_data.py`.
+  `test_regressions.py`, `test_sheet_names.py`, `test_user_data.py`, `test_csv.py`.
 
 ## Changelog
 
+- 2026-12-28: CSV/TSV import and CSV export; new strings in EN/RU catalogs.
 - 2026-12-28: hard caps for data validation rules and pivot evaluation;
   linear-time pivot label lookup; new EN/RU messages; tests.
 - Earlier: see `git log -- crates/strudel-core/src/calc.rs`.

@@ -6,6 +6,7 @@
 
 pub mod calc;
 pub mod collab;
+pub mod csv;
 pub mod docx;
 pub mod i18n;
 pub mod ooxml;

@@ -241,8 +241,9 @@ impl App {
                 // gewählten Formatgruppe; erkennen kann StrudelOffice jede Datei.
                 match format {
                     "office" => dom::pick_file(".docx,.xlsx,.pptx,.doc,.xls,.ppt"),
+                    "csv" => dom::pick_file(".csv,.tsv,text/csv"),
                     "json" => dom::pick_file(".json,.strudel,application/json"),
-                    _ => dom::pick_file(".json,.strudel,.docx,.xlsx,.pptx,.doc,.xls,.ppt,application/json"),
+                    _ => dom::pick_file(".json,.strudel,.docx,.xlsx,.pptx,.csv,.tsv,.doc,.xls,.ppt,application/json,text/csv"),
                 }
                 return;
             }
@@ -430,12 +431,38 @@ impl App {
     /// the start screen and from any of the three programs.
     fn on_file_bytes(&mut self, name: &str, bytes: &[u8]) {
         let t_bytes = dom::now_ms();
-        let first = bytes.iter().position(|b| !matches!(b, b' ' | b'\t' | b'\r' | b'\n' | 0xEF | 0xBB | 0xBF));
-        if let (Some(i), Ok(text)) = (first, std::str::from_utf8(bytes)) {
-            if bytes[i] == b'{' {
-                self.on_file_loaded(name, text);
-                return;
+        // Eine .csv/.tsv-Datei ist Text und wird als Calc-Arbeitsmappe importiert.
+        // Ein ZIP-Archiv mit CSV-Endung bleibt ein Office-Import.
+        let is_csv = strudel_core::csv::is_csv_name(name)
+            && !(bytes.starts_with(b"PK\x03\x04") || bytes.starts_with(b"PK\x05\x06"));
+        if !is_csv {
+            let first = bytes.iter().position(|b| !matches!(b, b' ' | b'\t' | b'\r' | b'\n' | 0xEF | 0xBB | 0xBF));
+            if let (Some(i), Ok(text)) = (first, std::str::from_utf8(bytes)) {
+                if bytes[i] == b'{' {
+                    self.on_file_loaded(name, text);
+                    return;
+                }
             }
+        }
+        if is_csv {
+            let t_imp = dom::now_ms();
+            let result = strudel_core::csv::import_csv(bytes, name);
+            let _ = js_sys::Reflect::set(&JsValue::from(dom::win()), &JsValue::from_str("__strudelImportMs"), &JsValue::from_f64(dom::now_ms() - t_imp));
+            match result {
+                Ok((wb, note)) => {
+                    if self.view != View::Calc {
+                        self.prepare_view(View::Calc);
+                    }
+                    calc_ui::on_imported(self, name, wb, &note);
+                    let winv0 = JsValue::from(dom::win());
+                    let _ = js_sys::Reflect::set(&winv0, &JsValue::from_str("__strudelOnBytesMs"), &JsValue::from_f64(dom::now_ms() - t_bytes));
+                    let _ = js_sys::Reflect::set(&winv0, &JsValue::from_str("__strudelReadyAt"), &JsValue::from_f64(dom::now_ms()));
+                }
+                Err(reason) => {
+                    error_modal(self, "Datei konnte nicht geöffnet werden", &format!("„{name}“ konnte nicht geöffnet werden.\n\n{reason}"));
+                }
+            }
+            return;
         }
         let t_imp = dom::now_ms();
         let imported_res = strudel_core::import_office(bytes, name);
@@ -730,11 +757,12 @@ pub fn error_modal_raw(app: &mut App, title: &str, message: &str) {
 pub fn open_file_dialog(app: &mut App) {
     push_modal(app, Modal {
         title: "Datei öffnen".to_string(),
-        message: "Wählen Sie das Format der Datei. Das passende Programm erkennt StrudelOffice am Inhalt: Writer-Dokumente (.docx), Calc-Arbeitsmappen (.xlsx), Slides-Präsentationen (.pptx) und eigene StrudelOffice-Dateien (.strudel.json).".to_string(),
+        message: "Wählen Sie das Format der Datei. Das passende Programm erkennt StrudelOffice am Inhalt: Writer-Dokumente (.docx), Calc-Arbeitsmappen (.xlsx), Slides-Präsentationen (.pptx), CSV-Tabellen (.csv) und eigene StrudelOffice-Dateien (.strudel.json).".to_string(),
         input: None,
         formats: vec![
-            ("auto".to_string(), "Alle unterstützten Formate (.docx, .xlsx, .pptx, .strudel.json)".to_string()),
+            ("auto".to_string(), "Alle unterstützten Formate (.docx, .xlsx, .pptx, .csv, .strudel.json)".to_string()),
             ("office".to_string(), "Office-Dokument (.docx, .xlsx, .pptx)".to_string()),
+            ("csv".to_string(), "CSV-Tabelle (.csv)".to_string()),
             ("json".to_string(), "StrudelOffice-Datei (.strudel.json)".to_string()),
         ],
         placeholder: String::new(),

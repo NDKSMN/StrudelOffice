@@ -15,6 +15,7 @@ crates/strudel-core/   pure Rust, no browser, native tests
   calc.rs              workbook model, formula parser, engine, functions, number formats, pivot, validation
   slides.rs            presentation, slides, objects, themes, master, transitions, animations
   docx.rs / xlsx.rs / pptx.rs   import and export of Office Open XML
+  csv.rs               CSV/TSV import and CSV export for Calc
   ooxml.rs             ZIP reader/writer (miniz_oxide), XML tree/writer (quick-xml), base64
   roundtrip.rs         import -> export -> import comparison
   i18n.rs, i18n_data.rs  localization catalog (DE keys, EN/RU values)
@@ -39,7 +40,7 @@ no network dependency and no telemetry.
 
 | Feature | State |
 |---|---|
-| Unified file open/save (content detection, `.strudel.json`, `.docx`, `.xlsx`, `.pptx`) | Implemented |
+| Unified file open/save (content detection, `.strudel.json`, `.docx`, `.xlsx`, `.pptx`, Calc `.csv`/`.tsv`) | Implemented |
 | Autosave drafts in `localStorage` per program, restored on next start | Implemented |
 | Language DE / EN / RU, saved in `localStorage` with cookie fallback | Implemented |
 | Top-bar language picker and first-launch chooser | Implemented |
@@ -58,8 +59,8 @@ describe a Settings language picker in UI text.
 ```sh
 ./scripts/build.sh                                  # rebuild web/pkg
 python3 -m http.server 3000 --directory web         # local preview
-cargo test -p strudel-core                          # core unit tests (221)
-scripts/test-browser.sh                             # browser regression tests (10 files)
+cargo test -p strudel-core                          # core unit tests (227)
+scripts/test-browser.sh                             # browser regression tests (11 files)
 ```
 
 ## Localization
