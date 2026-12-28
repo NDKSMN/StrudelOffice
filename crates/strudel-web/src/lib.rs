@@ -60,8 +60,6 @@ pub struct App {
     pub chooser: Option<i18n::Language>,
     /// Language detected from the browser, marked in the chooser.
     pub chooser_auto: Option<i18n::Language>,
-    /// Settings dialog open (language section).
-    pub settings_open: bool,
     /// Collaboration dialog open (P12).
     pub collab_open: bool,
 }
@@ -124,7 +122,6 @@ impl App {
             first_run,
             chooser: if first_run { Some(lang) } else { None },
             chooser_auto: detected,
-            settings_open: false,
             collab_open: false,
         }
     }
@@ -184,7 +181,6 @@ impl App {
         }
         self.flush_drafts();
         self.modal = None;
-        self.settings_open = false;
         self.writer.rc_open = false;
         self.writer.page_setup_open = false;
         self.writer.ph_open = false;
@@ -205,7 +201,6 @@ impl App {
     fn prepare_view(&mut self, view: View) {
         self.flush_drafts();
         self.modal = None;
-        self.settings_open = false;
         self.writer.rc_open = false;
         self.writer.page_setup_open = false;
         self.writer.ph_open = false;
@@ -298,17 +293,6 @@ impl App {
                     self.slides = slides_ui::SlidesState::load();
                     self.render();
                 }
-                return;
-            }
-            "settings:open" => {
-                self.modal = None;
-                self.settings_open = true;
-                render_modal(self);
-                return;
-            }
-            "settings:close" => {
-                self.settings_open = false;
-                render_modal(self);
                 return;
             }
             _ => {}
@@ -667,7 +651,6 @@ pub fn backstage_html(kind: &str, title: &str, info: &str, kind_label: &str) -> 
     <div class="bs-item" data-action="{kind}:save-as">{download}<span>Speichern unter</span></div>
     <div class="bs-item" data-action="file:print">{print}<span>Drucken</span></div>
     <div class="bs-item" data-action="file:pdf">{pdf}<span>Exportieren</span></div>
-    <div class="bs-item" data-action="settings:open">{gear}<span>Einstellungen</span></div>
     <div class="bs-item" data-action="nav:home">{close}<span>Schließen</span></div>
   </nav>
   <section class="bs-main">
@@ -681,7 +664,6 @@ pub fn backstage_html(kind: &str, title: &str, info: &str, kind_label: &str) -> 
       <button class="bs-action" data-action="{kind}:save-as"><span class="bs-ic">{download}</span><span><b>Speichern unter</b><small>{save_as_small}</small></span></button>
       <button class="bs-action" data-action="file:print"><span class="bs-ic">{print}</span><span><b>Drucken</b><small>Seitenvorschau öffnen und drucken (Strg+P)</small></span></button>
       <button class="bs-action" data-action="file:pdf"><span class="bs-ic">{pdf}</span><span><b>Exportieren</b><small>Als PDF speichern – über den Druckdialog</small></span></button>
-      <button class="bs-action" data-action="settings:open"><span class="bs-ic">{gear}</span><span><b>Einstellungen</b><small>Sprache der Oberfläche wählen</small></span></button>
       <button class="bs-action" data-action="nav:home"><span class="bs-ic">{close}</span><span><b>Schließen</b><small>Zurück zur Startseite von StrudelOffice</small></span></button>
     </div>
     <p class="bs-note">Automatische Speicherung: Jede Änderung liegt zusätzlich im lokalen Speicher Ihres Browsers. Beim nächsten Öffnen machen Sie genau dort weiter.</p>
@@ -696,7 +678,6 @@ pub fn backstage_html(kind: &str, title: &str, info: &str, kind_label: &str) -> 
         download = icons::icon("download"),
         print = icons::icon("print"),
         pdf = icons::icon("pdf"),
-        gear = icons::icon("settings"),
         close = icons::icon("close"),
         kind = kind,
         save_small = save_small,
@@ -799,43 +780,10 @@ fn chooser_html(selected: i18n::Language, detected: Option<i18n::Language>) -> S
   </div>
 </div>"##,
         title = dom::esc(&tr("Sprache wählen")),
-        text = dom::esc(&tr("Wählen Sie die Sprache für StrudelOffice. Sie können sie später jederzeit in den Einstellungen ändern.")),
+        text = dom::esc(&tr("Wählen Sie die Sprache für StrudelOffice. Sie können sie später jederzeit über die Sprachauswahl oben rechts ändern.")),
         label = dom::esc(&tr("Sprache")),
         options = options,
         confirm = dom::esc(&tr("Weiter")),
-    )
-}
-
-/// Settings dialog (language section). Rendered in German and localized by
-/// `dom::set_html`, like every other dialog.
-fn settings_html() -> String {
-    let cur = i18n::current();
-    let mut choices = String::new();
-    for lang in i18n::Language::ALL {
-        let active = lang == cur;
-        choices.push_str(&format!(
-            "<button class=\"lang-choice{}\" data-action=\"lang:set:{}\" role=\"radio\" aria-checked=\"{}\"><span class=\"lang-choice-radio\" aria-hidden=\"true\">{}</span><span class=\"lang-choice-name\">{}</span><span class=\"lang-choice-code\">{}</span></button>",
-            if active { " active" } else { "" },
-            lang.code(),
-            if active { "true" } else { "false" },
-            if active { icons::icon("check") } else { "" },
-            lang.native_name(),
-            lang.abbr(),
-        ));
-    }
-    format!(
-        r##"<div class="modal-backdrop" data-action="settings:close">
-  <div class="modal settings-dialog" id="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title" data-action="modal:noop">
-    <h3 id="settings-title">Einstellungen</h3>
-    <div class="settings-section">
-      <div class="settings-label">Sprache</div>
-      <p class="settings-hint">Wählen Sie die Sprache der Oberfläche. Die Änderung gilt sofort und wird auf diesem Gerät gespeichert.</p>
-      <div class="lang-choices" role="radiogroup" aria-label="Sprache">{choices}</div>
-    </div>
-    <div class="modal-actions"><button class="btn primary" data-action="settings:close">Fertig</button></div>
-  </div>
-</div>"##,
-        choices = choices,
     )
 }
 
@@ -869,11 +817,6 @@ pub(crate) fn render_modal(app: &App) {
         if let Some(root) = dom::el_by_id::<HtmlElement>("modal-root") {
             root.set_inner_html(&chooser_html(app.chooser.unwrap_or(app.lang), app.chooser_auto));
         }
-        return;
-    }
-    // Settings dialog: language is chosen here at any time.
-    if app.settings_open && app.modal.is_none() {
-        dom::set_html("modal-root", &settings_html());
         return;
     }
     // Die Dialoge „Bedingte Formatierung“ und „Text in Spalten“ (Calc) leben
@@ -1103,7 +1046,6 @@ fn home_html() -> String {
   <header class="home-header">
     <div class="home-brand"><img src="assets/logo.svg" alt="StrudelOffice Logo"><span class="home-wordmark">Strudel<b>Office</b></span></div>
     <div class="home-badge">Rust · WebAssembly · Version {version}</div>
-    <button class="home-settings" data-action="settings:open" title="Einstellungen öffnen: Sprache und mehr">{gear}<span>Einstellungen</span></button>
   </header>
   <main class="home-main">
     <section class="home-hero">
@@ -1138,7 +1080,6 @@ fn home_html() -> String {
         ic_save = icons::icon("save"),
         ic_grid = icons::icon("grid"),
         ic_logo = icons::icon("page"),
-        gear = icons::icon("settings"),
     )
 }
 
@@ -1965,17 +1906,6 @@ fn install_listeners() {
                 with_app(|app| app.dispatch("lang:confirm"));
             } else if ev.key() == "Escape" {
                 ev.prevent_default();
-            }
-            return;
-        }
-        // Settings dialog: Esc closes it.
-        if dom::qs("#settings-dialog").is_some() {
-            if ev.key() == "Escape" {
-                ev.prevent_default();
-                with_app(|app| {
-                    app.settings_open = false;
-                    render_modal(app);
-                });
             }
             return;
         }

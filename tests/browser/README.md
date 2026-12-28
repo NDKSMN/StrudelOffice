@@ -42,6 +42,9 @@ Each test file has a 900-second timeout. Set `BROWSER_TEST_TIMEOUT` to change it
 
 - `test_i18n.py`: base DE/EN/RU UI, welcome and sample checks.
 - `test_i18n_v2.py`: language switch, samples, user data and page checks.
+- `test_language_storage.py`: language saving (localStorage with cookie
+  fallback), reload persistence, top-bar-only language switching and chooser
+  texts in DE/EN/RU.
 - `test_regressions.py`: Writer/Calc/Slides regression checks.
 - `test_security.py`: stored XSS and injection checks.
 - `test_user_data.py`: sheet names, merge names and recipient storage checks.

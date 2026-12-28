@@ -225,7 +225,7 @@ def run():
         check("calc print no German footer", "Seite" not in cp_foot, cp_foot)
         click(page, '[data-action="print:close"]', ms=400)
 
-        # ---------- Topbar switch to EN and settings switch ----------
+        # ---------- Topbar switch to EN / RU and back (language lives only in the top bar) ----------
         click(page, '[data-action="nav:home"]', ms=700)
         page.wait_for_selector(".home", timeout=6000)
         click(page, ".tb-langbtn", ms=300)
@@ -234,17 +234,16 @@ def run():
         check("topbar switch shows EN badge", text(page, ".tb-lang-code").strip() == "EN")
         check("topbar switch localizes home", "Write. Calculate. Present." in text(page, ".home") or "Rust" in text(page, ".home"), text(page, ".home")[:250])
         check("topbar switch persists EN", page.evaluate("localStorage.getItem('strudel.lang')") == "en", str(page.evaluate("localStorage.getItem('strudel.lang')")))
-        click(page, ".home-settings", ms=400)
-        page.wait_for_selector("#settings-dialog", timeout=4000)
-        stxt = text(page, "#settings-dialog")
-        check("settings dialog EN", "settings" in stxt.lower() and "language" in stxt.lower(), stxt[:200])
-        click(page, '#settings-dialog [data-action="lang:set:ru"]', ms=700)
-        check("settings switches RU instantly", page.evaluate("document.documentElement.lang") == "ru")
-        stxt_ru = text(page, "#settings-dialog")
-        check("settings dialog RU", "настройки" in stxt_ru.lower() and "язык" in stxt_ru.lower(), stxt_ru[:200])
-        click(page, '#settings-dialog [data-action="lang:set:en"]', ms=700)
-        check("settings switches back EN", page.evaluate("document.documentElement.lang") == "en")
-        click(page, '#settings-dialog [data-action="settings:close"]', ms=400)
+        check("no settings button, dialog or settings action", page.locator(".tb-settingsbtn, #settings-dialog, [data-action^='settings:']").count() == 0)
+        click(page, ".tb-langbtn", ms=300)
+        click(page, '[data-action="lang:set:ru"]', ms=800)
+        check("topbar switch sets RU lang attr", page.evaluate("document.documentElement.lang") == "ru")
+        check("topbar switch shows RU badge", text(page, ".tb-lang-code").strip() == "RU")
+        check("topbar switch persists RU", page.evaluate("localStorage.getItem('strudel.lang')") == "ru", str(page.evaluate("localStorage.getItem('strudel.lang')")))
+        click(page, ".tb-langbtn", ms=300)
+        click(page, '[data-action="lang:set:en"]', ms=800)
+        check("topbar switches back EN", page.evaluate("document.documentElement.lang") == "en")
+        check("topbar switch persists EN again", page.evaluate("localStorage.getItem('strudel.lang')") == "en")
         ctx.close()
 
         # ---------- Fresh German browser first launch -> choose EN; EN checks + backstage protection ----------

@@ -18,6 +18,7 @@ use web_sys::{Element, HtmlElement, Node};
 
 pub use strudel_core::i18n::Lang as Language;
 
+/// Key in `localStorage` and name of the cookie mirror of the language choice.
 const STORE_LANG: &str = "strudel.lang";
 const ATTRS: [&str; 4] = ["title", "aria-label", "placeholder", "alt"];
 
@@ -29,11 +30,26 @@ thread_local! {
 /// Read the stored language, detect the browser language on first launch and
 /// apply the result. Returns `(language, first_run, browser_detected)`.
 pub fn boot() -> (Lang, bool, Option<Lang>) {
-    let stored = crate::dom::storage_get(STORE_LANG).and_then(|v| Lang::from_tag(&v));
+    let stored = stored_lang();
+    // Keep the cookie mirror in sync, also for choices saved by older builds
+    // (localStorage only).
+    if let Some(lang) = stored {
+        if crate::dom::cookie_get(STORE_LANG).as_deref() != Some(lang.code()) {
+            let _ = crate::dom::cookie_set(STORE_LANG, lang.code());
+        }
+    }
     let detected = detect_browser();
     let lang = stored.or(detected).unwrap_or(Lang::En);
     apply(lang);
     (lang, stored.is_none(), detected)
+}
+
+/// Language saved by an earlier visit: `localStorage` first, then the cookie
+/// mirror (used when localStorage is blocked, full or was cleared).
+fn stored_lang() -> Option<Lang> {
+    crate::dom::storage_get(STORE_LANG)
+        .and_then(|v| Lang::from_tag(&v))
+        .or_else(|| crate::dom::cookie_get(STORE_LANG).and_then(|v| Lang::from_tag(&v)))
 }
 
 /// Language from `navigator.language` (first supported match, else None).
@@ -66,10 +82,12 @@ pub fn apply(lang: Lang) {
     }
 }
 
-/// Apply and remember a language chosen by the user.
+/// Apply and remember a language chosen by the user. `localStorage` is the
+/// main store; the cookie keeps the choice as a fallback.
 pub fn activate(lang: Lang) {
     apply(lang);
-    crate::dom::storage_set(STORE_LANG, lang.code());
+    let _ = crate::dom::storage_set(STORE_LANG, lang.code());
+    let _ = crate::dom::cookie_set(STORE_LANG, lang.code());
 }
 
 /// Current interface language.

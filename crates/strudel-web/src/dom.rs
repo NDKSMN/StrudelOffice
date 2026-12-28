@@ -65,10 +65,35 @@ pub fn storage_get(key: &str) -> Option<String> {
     win().local_storage().ok().flatten().and_then(|s| s.get_item(key).ok().flatten())
 }
 
-pub fn storage_set(key: &str, value: &str) {
+/// Write a value to `localStorage`. Returns `false` when storage is blocked
+/// or full, so callers can fall back to another store such as a cookie.
+pub fn storage_set(key: &str, value: &str) -> bool {
     if let Ok(Some(s)) = win().local_storage() {
-        let _ = s.set_item(key, value);
+        return s.set_item(key, value).is_ok();
     }
+    false
+}
+
+/// Read a cookie value by name from `document.cookie`.
+pub fn cookie_get(name: &str) -> Option<String> {
+    let value = js_sys::Reflect::get(&doc(), &JsValue::from_str("cookie")).ok()?;
+    let cookie = value.as_string()?;
+    for part in cookie.split(';') {
+        let part = part.trim();
+        if let Some((key, value)) = part.split_once('=') {
+            if key.trim() == name {
+                return Some(value.trim().to_string());
+            }
+        }
+    }
+    None
+}
+
+/// Store a cookie for this site (one year, path `/`). The language choice
+/// keeps this as a fallback for browsers where `localStorage` does not work.
+pub fn cookie_set(name: &str, value: &str) -> bool {
+    let cookie = format!("{}={}; Max-Age=31536000; Path=/; SameSite=Lax", name, value);
+    js_sys::Reflect::set(&doc(), &JsValue::from_str("cookie"), &JsValue::from_str(&cookie)).is_ok()
 }
 
 pub fn input_value(id: &str) -> String {
