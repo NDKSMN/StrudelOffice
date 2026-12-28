@@ -11,7 +11,7 @@ The order reflects priority and risk, not only effort.
 | 2 | StrudelText core editing | Done for text, formatting, tables, images, comments, revisions, mail merge; layout is estimated |
 | 3 | StrudelSheets foundation and formula engine | Done (175+ functions, refs, ranges, recalc, errors, cache) |
 | 4 | StrudelSlides foundation | Done (slides, objects, themes, master, transitions, animations, show mode) |
-| 5 | File compatibility and import/export | Mostly done: DOCX/XLSX/PPTX + JSON + CSV (Calc); ODT/ODS/ODP open |
+| 5 | File compatibility and import/export | Mostly done: DOCX/XLSX/PPTX + ODS + JSON + CSV (Calc); ODT/ODP open |
 | 6 | Advanced features | Mostly done: pivot, validation, conditional formatting, charts, comments, track changes, mail merge, collaboration |
 | 7 | Performance, accessibility, localization | Partly done; dark theme, Italian, a11y review open |
 | 8 | Complete testing, security review, release | Security fixes applied this round; release checklist open |
@@ -31,13 +31,15 @@ The order reflects priority and risk, not only effort.
     paragraphs/tables) against the same caps used for Calc.
   - Add a combined hostile-archive test file set under `testdata/`.
 
-### P1 — Documentation sync (small effort, high value)
+### P1 — Documentation sync (small effort, high value) — done
 
-- Update `README.md` feature table and limits table to match the code
-  (footnotes, text boxes, columns, table context tab, comments, track
-  changes, mail merge, spell check, validation, pivot, charts, collaboration).
-- Update `docs/OPTIK.md` "Was noch fehlt" statuses.
-- Replace outdated performance numbers only after a new measurement run.
+- `README.md` feature rows, limits and error/import/export tables updated to
+  match the code (footnotes, text boxes, columns, table context tab, comments,
+  track changes, mail merge, spell check, validation, pivot, charts,
+  collaboration, ODS) — done 2026-12-28.
+- `docs/OPTIK.md` "Was noch fehlt" statuses updated — done 2026-12-28.
+- Replace outdated performance numbers only after a new measurement run —
+  still open; the README marks the numbers as an earlier measurement.
 
 ### P2 — File compatibility gaps (medium to large)
 
@@ -46,12 +48,18 @@ The order reflects priority and risk, not only effort.
    dates/times/formulas recognized, limits), `.csv`/`.tsv` open via file
    dialog and Calc Ctrl+O, save-as entry, 6 core tests, browser test
    `test_csv.py`, EN/RU strings. Limitation: English dates export as
-   displayed text; ODS is still open.
-2. **ODS import/export for Calc, ODT for Writer, ODP for Slides** (large):
-   OpenDocument is a ZIP with `content.xml`/`styles.xml`; reuse `ooxml.rs`
-   ZIP and XML helpers. Start with ODS (cells, formulas, formats), then ODT
-   (paragraphs, headings, lists, tables), then ODP (slides, text, images).
-   Document limits where mapping is lossy.
+   displayed text.
+2. **ODS import/export for Calc** — done: `crates/strudel-core/src/ods.rs`
+   and `ods_names.rs` (ODF 1.2 package, OpenFormula formulas, number
+   formats, styles, column widths/row heights, merges, hidden/active sheet,
+   limits and notes), 6 tests in `tests/ods.rs`, browser test `test_ods.py`,
+   EN/RU strings. Limits: charts, shapes, conditional formatting, validation,
+   pivot links, print area, images and comments are not exported (noted);
+   import notes unsupported content. **ODT for Writer and ODP for Slides are
+   still open**: OpenDocument is a ZIP with `content.xml`/`styles.xml`; reuse
+   `ooxml.rs` and the `ods.rs` pattern (paragraphs, headings, lists, tables
+   for ODT; slides, text, images for ODP). Document limits where mapping is
+   lossy.
 3. **PDF writer in Rust** (large): optional, replaces browser print when
    wanted; keep print dialog as fallback.
 

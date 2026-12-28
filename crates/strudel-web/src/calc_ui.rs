@@ -3133,7 +3133,7 @@ pub fn action(app: &mut App, rest: &str) {
         }
         "save" => save_file(app),
         "save-as" => ask_save_as(app),
-        "open" => dom::pick_file(".json,.strudel,.csv,.tsv,application/json,text/csv"),
+        "open" => dom::pick_file(".json,.strudel,.csv,.tsv,.ods,application/json,text/csv,application/vnd.oasis.opendocument.spreadsheet"),
         "bold" => update_sel_format(app, |f| f.bold = !f.bold),
         "italic" => update_sel_format(app, |f| f.italic = !f.italic),
         "underline" => update_sel_format(app, |f| f.underline = !f.underline),
@@ -3672,7 +3672,7 @@ fn cf_dialog_html(app: &App) -> String {
         ));
     }
     if list.is_empty() {
-        list = "<div class=\"cf-empty\">Noch keine Regeln auf diesem Blatt. Markieren Sie Zellen, wählen Sie unten eine Regel und klicken Sie auf „Regel hinzufügen“.<br>Beim Öffnen einer .xlsx-Datei werden Regeln übernommen und hier angezeigt.</div>".to_string();
+        list = "<div class=\"cf-empty\">Noch keine Regeln auf diesem Blatt. Markieren Sie Zellen, wählen Sie unten eine Regel und klicken Sie auf „Regel hinzufügen“.<br>Beim Öffnen einer .xlsx- oder .ods-Datei werden Regeln übernommen und hier angezeigt.</div>".to_string();
     }
     let primary = match editing {
         Some(_) => "<button class=\"btn primary keep-focus\" data-action=\"calc:cf:save\">Änderung übernehmen</button><button class=\"btn keep-focus\" data-action=\"calc:cf:cancel-edit\">Abbrechen</button>".to_string(),
@@ -4382,8 +4382,9 @@ fn save_file(app: &mut App) {
 }
 
 /// Schreibt die Arbeitsmappe im gewählten Format: "xlsx" (für andere
-/// Büroprogramme), "csv" (CSV-Tabelle, nur das aktuelle Blatt, Werte statt
-/// Formeln) oder "json" (StrudelOffice-Datei .strudel.json).
+/// Büroprogramme), "ods" (OpenDocument-Tabelle für LibreOffice und andere),
+/// "csv" (CSV-Tabelle, nur das aktuelle Blatt, Werte statt Formeln) oder
+/// "json" (StrudelOffice-Datei .strudel.json).
 fn save_with(app: &mut App, format: &str) {
     autosave(app);
     let base = crate::writer_ui::sanitize_filename(&app.calc.wb.name);
@@ -4398,6 +4399,17 @@ fn save_with(app: &mut App, format: &str) {
         let name = format!("{base}.csv");
         dom::download(&name, "text/csv;charset=utf-8", &text);
         dom::toast(&format!("„{name}“ wurde als CSV-Tabelle (.csv) in den Download-Ordner gespeichert."));
+    } else if format == "ods" {
+        let bytes = strudel_core::ods::export_ods(&app.calc.wb);
+        let name = format!("{base}.ods");
+        dom::download_bytes(&name, strudel_core::MIME_ODS, &bytes);
+        let notes = strudel_core::ods::export_notes(&app.calc.wb);
+        let extra = if notes.is_empty() {
+            String::new()
+        } else {
+            format!(" Nicht exportiert: {}.", notes.join("; "))
+        };
+        dom::toast(&format!("„{name}“ wurde als OpenDocument-Tabelle (.ods) in den Download-Ordner gespeichert.{extra}"));
     } else {
         let bytes = strudel_core::xlsx::export_xlsx(&app.calc.wb);
         let name = format!("{base}.xlsx");
@@ -4417,10 +4429,11 @@ pub fn ask_save_as(app: &mut App) {
     let name = app.calc.wb.name.clone();
     crate::push_modal(app, crate::Modal {
         title: "Speichern unter".into(),
-        message: "Wählen Sie Namen und Format. Als Calc-Arbeitsmappe (.xlsx) oder CSV-Tabelle (.csv) können Sie die Datei in anderen Büroprogrammen öffnen; als StrudelOffice-Datei (.strudel.json) nur in StrudelOffice.".into(),
+        message: "Wählen Sie Namen und Format. Als Calc-Arbeitsmappe (.xlsx) oder OpenDocument-Tabelle (.ods) können Sie die Datei in anderen Büroprogrammen öffnen; als CSV-Tabelle (.csv) nur das aktuelle Blatt (Werte statt Formeln); als StrudelOffice-Datei (.strudel.json) nur in StrudelOffice.".into(),
         input: Some(name),
         formats: vec![
             ("xlsx".into(), "Calc-Arbeitsmappe (.xlsx) – für andere Büroprogramme".into()),
+            ("ods".into(), "OpenDocument-Tabelle (.ods) – für LibreOffice, OpenOffice und andere".into()),
             ("csv".into(), "CSV-Tabelle (.csv) – nur das aktuelle Blatt, Werte statt Formeln".into()),
             ("json".into(), "StrudelOffice-Datei (.strudel.json) – nur für StrudelOffice".into()),
         ],
@@ -4433,7 +4446,7 @@ pub fn ask_save_as(app: &mut App) {
 }
 
 pub fn do_save_as(app: &mut App, value: &str, format: &str) {
-    let base = value.trim().trim_end_matches(".xlsx").trim_end_matches(".csv").trim_end_matches(".strudel.json").trim_end_matches(".json").trim();
+    let base = value.trim().trim_end_matches(".xlsx").trim_end_matches(".ods").trim_end_matches(".csv").trim_end_matches(".strudel.json").trim_end_matches(".json").trim();
     if base.is_empty() {
         return;
     }
@@ -4443,7 +4456,7 @@ pub fn do_save_as(app: &mut App, value: &str, format: &str) {
     render(app);
 }
 
-/// An .xlsx file was imported: take over the workbook and say what was simplified.
+/// An Office file (.xlsx or .ods) was imported: take over the workbook and say what was simplified.
 pub fn on_imported(app: &mut App, name: &str, mut wb: Workbook, note: &str) {
     wb.i18n_sample = Some(crate::i18n::USER_CONTENT_TAG.to_string());
     let st = &mut app.calc;
@@ -6177,7 +6190,7 @@ pub fn on_keydown(app: &mut App, ev: &KeyboardEvent) -> bool {
             }
             "o" => {
                 ev.prevent_default();
-                dom::pick_file(".json,.strudel,.csv,.tsv,application/json,text/csv");
+                dom::pick_file(".json,.strudel,.csv,.tsv,.ods,application/json,text/csv,application/vnd.oasis.opendocument.spreadsheet");
                 return true;
             }
             "z" => {

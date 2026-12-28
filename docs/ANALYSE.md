@@ -9,14 +9,15 @@ Date: 2026-12-28. Basis: source inspection of `crates/strudel-core` and
 The project is a working three-program office suite, not a prototype:
 
 - About 55,000 lines of Rust (core ~30,400; web UI ~24,900), plus CSS and HTML.
-- `strudel-core` is pure Rust and natively testable: 221 unit tests pass.
+- `strudel-core` is pure Rust and natively testable: 233 tests pass (227 unit tests plus 6 ODS integration tests).
 - `strudel-web` builds the whole DOM in Rust with `wasm-bindgen`/`web-sys`.
   No JavaScript framework, no backend, no account, no network calls.
 - Office Open XML import **and** export for Writer (`.docx`), Calc (`.xlsx`)
-  and Slides (`.pptx`), plus the internal `.strudel.json` format. Round-trip
-  tests compare import -> export -> import for all files in `testdata/`.
-- 10 Playwright browser test files cover UI flows, i18n, security, user data,
-  print/import/export, collaboration and regressions.
+  and Slides (`.pptx`), ODS import/export for Calc, plus the internal
+  `.strudel.json` format. Round-trip tests compare import -> export -> import
+  for all files in `testdata/`; ODS has its own round-trip tests.
+- 12 Playwright browser test files cover UI flows, i18n, security, user data,
+  print/import/export, Calc CSV/ODS, collaboration and regressions.
 - Three UI languages (DE, EN, RU) with a catalog of 1,649 keys per language.
 
 ## 2. Per-application status
@@ -52,15 +53,20 @@ formatting (cell value, text, color scale, formula, data bar, icon set),
 data validation (list, whole, decimal, text length, date, custom), sorting,
 autofilter, find/replace over all sheets, format painter, charts (bar, line,
 pie; editable, XLSX round-trip), shapes, text to columns, pivot tables with
-refresh, print preview, XLSX import/export, autosave.
+refresh, print preview, XLSX and ODS import/export, autosave.
 
 Formula engine: recursive-descent parser with limits, dependency-safe
 evaluation with cache and cycle detection (`#ZKREIS!`), localized error codes,
 and over 175 functions with German, English and Russian names.
 
 Partial / missing:
-- ODS import/export is not implemented. CSV/TSV import and CSV export are
-  implemented (`csv.rs`, one sheet, values only; see STRUDELSHEETS.md).
+- ODS import/export is implemented (`ods.rs`: ODF 1.2 package, OpenFormula
+  formulas, number formats, styles, widths/heights, merges, hidden/active
+  sheet, limits and notes). ODS export leaves out charts, shapes, conditional
+  formatting, validation, pivot links, print area, images, comments and
+  autofilter; import notes unsupported content. CSV/TSV import and CSV export
+  are implemented (`csv.rs`, one sheet, values only; see STRUDELSHEETS.md).
+  ODT and ODP are not supported.
 - Images inside sheets are not supported.
 - Autofilter is display-only (not saved or exported).
 - "Remove duplicates" is not implemented.
@@ -81,8 +87,9 @@ Partial / missing:
 - ODP (OpenDocument Presentation) is not supported.
 - No object grouping.
 - No tables or charts inside slides.
-- PPTX export writes only the "fade" transition and a subset of animation
-  effects; other transitions/effects are reported on import.
+- PPTX export/import covers all seven transitions and object animations with
+  trigger, duration and delay; other transitions/effects are reported on
+  import.
 
 ## 3. Gaps against the new brief
 
@@ -96,10 +103,10 @@ Partial / missing:
 | Settings (theme, recent files, recovery) | No settings dialog (removed with the language picker on purpose); drafts restore automatically |
 | Interface languages EN, DE, IT | DE, EN, RU implemented. IT is missing; RU must not be dropped without a product decision. |
 | StrudelText: ODT, true layout, endnotes | Missing / partial |
-| StrudelSheets: ODS, CSV | CSV import/export done; ODS missing |
+| StrudelSheets: ODS, CSV | ODS and CSV import/export done; ODS export omits charts/shapes/conditional formatting/validation/pivot links/print area (noted) |
 | StrudelSlides: ODP, grouping, slide tables/charts | Missing |
 | Per-app docs (README, architecture, changelog, TODO, analysis, known issues, tests) | Added in this round under `docs/` |
-| Documentation matches code | `README.md` and `docs/OPTIK.md` are partly stale (see section 5) |
+| Documentation matches code | Updated in P1 (README feature/limits tables, docs/OPTIK.md statuses, app docs); performance numbers remain from an earlier run (new measurement pending) |
 
 ## 4. Defects and risks found in this round
 
@@ -128,11 +135,10 @@ catalogs.
 
 ## 5. Technical debt
 
-- `README.md`, `docs/OPTIK.md` and parts of the in-app help lag behind the
-  code (for example the README limits table still lists footnotes, text
-  boxes, columns and the table context tab as missing, and does not describe
-  comments, track changes, mail merge, validation, pivot tables or
-  collaboration).
+- `README.md` and `docs/OPTIK.md` were synced in P1 (2026-12-28); performance
+  numbers in `README.md`/`docs/LEISTUNG.md` are from an earlier measurement
+  run and need a fresh run. In-app help should be checked for stale format
+  lists when ODT/ODP are added.
 - Very large UI modules: `calc_ui.rs` (~7,600 lines), `writer_ui.rs`
   (~7,400 lines), `slides_ui.rs` (~3,800 lines). Logic is separated in core,
   but UI changes are harder to review.
@@ -163,7 +169,7 @@ catalogs.
 
 ## 7. Verification in this round
 
-- `cargo test -p strudel-core` (221 tests; see `CHECKPOINT.md` for the final
+- `cargo test -p strudel-core` (233 tests; see `CHECKPOINT.md` for the final
   result).
 - `./scripts/build.sh`.
 - Selected browser suites; exact results are in `CHECKPOINT.md`.

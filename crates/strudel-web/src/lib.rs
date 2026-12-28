@@ -240,10 +240,10 @@ impl App {
                 // Deutsche Dateiauswahl: Der Filter im Dateidialog passt zur
                 // gewählten Formatgruppe; erkennen kann StrudelOffice jede Datei.
                 match format {
-                    "office" => dom::pick_file(".docx,.xlsx,.pptx,.doc,.xls,.ppt"),
+                    "office" => dom::pick_file(".docx,.xlsx,.pptx,.ods,.odt,.odp,.doc,.xls,.ppt,application/vnd.oasis.opendocument.spreadsheet"),
                     "csv" => dom::pick_file(".csv,.tsv,text/csv"),
                     "json" => dom::pick_file(".json,.strudel,application/json"),
-                    _ => dom::pick_file(".json,.strudel,.docx,.xlsx,.pptx,.csv,.tsv,.doc,.xls,.ppt,application/json,text/csv"),
+                    _ => dom::pick_file(".json,.strudel,.docx,.xlsx,.pptx,.ods,.csv,.tsv,.doc,.xls,.ppt,.odt,.odp,application/json,text/csv,application/vnd.oasis.opendocument.spreadsheet"),
                 }
                 return;
             }
@@ -426,7 +426,7 @@ impl App {
     /// and from any of the three programs. Broken or foreign files show a
     /// clear error dialog and leave the current document untouched.
     /// Open any file the user picked. Own .strudel.json files come as text;
-    /// Office files (.docx, .xlsx, .pptx) come as bytes and are imported in
+    /// Office files (.docx, .xlsx, .ods, .pptx) come as bytes and are imported in
     /// Rust. The program is chosen from the content, so opening works from
     /// the start screen and from any of the three programs.
     fn on_file_bytes(&mut self, name: &str, bytes: &[u8]) {
@@ -545,7 +545,7 @@ impl App {
                 error_modal(
                     self,
                     "Datei konnte nicht geöffnet werden",
-                    &format!("„{name}“ konnte nicht geöffnet werden.\n\n{reason}\n\nBitte wählen Sie eine Datei, die Sie mit StrudelOffice gespeichert haben (.strudel.json), oder ein Office-Dokument (.docx, .xlsx, .pptx)."),
+                    &format!("„{name}“ konnte nicht geöffnet werden.\n\n{reason}\n\nBitte wählen Sie eine Datei, die Sie mit StrudelOffice gespeichert haben (.strudel.json), oder ein Office-Dokument (.docx, .xlsx, .ods, .pptx)."),
                 );
             }
         }
@@ -663,7 +663,7 @@ pub fn tabs_html(prefix: &str, tabs: &[(&str, &str)], active: &str) -> String {
 pub fn backstage_html(kind: &str, title: &str, info: &str, kind_label: &str) -> String {
     let (save_small, save_as_small) = match kind {
         "writer" => ("Als Writer-Dokument (.docx) herunterladen (Strg+S)", "Name und Format wählen: .docx oder .strudel.json (F12)"),
-        "calc" => ("Als Calc-Arbeitsmappe (.xlsx) herunterladen (Strg+S)", "Name und Format wählen: .xlsx oder .strudel.json (F12)"),
+        "calc" => ("Als Calc-Arbeitsmappe (.xlsx) herunterladen (Strg+S)", "Name und Format wählen: .xlsx, .ods, .csv oder .strudel.json (F12)"),
         _ => ("Als Slides-Präsentation (.pptx) herunterladen (Strg+S)", "Name und Format wählen: .pptx oder .strudel.json (F12)"),
     };
     format!(
@@ -686,7 +686,7 @@ pub fn backstage_html(kind: &str, title: &str, info: &str, kind_label: &str) -> 
     <p class="bs-sub">{info}</p>
     <div class="bs-actions">
       <button class="bs-action" data-action="{kind}:new"><span class="bs-ic">{new}</span><span><b>Neu</b><small>Leer beginnen – der bisherige Inhalt wird ersetzt</small></span></button>
-      <button class="bs-action" data-action="file:open"><span class="bs-ic">{folder}</span><span><b>Öffnen</b><small>Office-Datei (.docx, .xlsx, .pptx) oder StrudelOffice-Datei (.strudel.json) auswählen</small></span></button>
+      <button class="bs-action" data-action="file:open"><span class="bs-ic">{folder}</span><span><b>Öffnen</b><small>Office-Datei (.docx, .xlsx, .ods, .pptx) oder StrudelOffice-Datei (.strudel.json) auswählen</small></span></button>
       <button class="bs-action" data-action="{kind}:save"><span class="bs-ic">{save}</span><span><b>Speichern</b><small>{save_small}</small></span></button>
       <button class="bs-action" data-action="{kind}:save-as"><span class="bs-ic">{download}</span><span><b>Speichern unter</b><small>{save_as_small}</small></span></button>
       <button class="bs-action" data-action="file:print"><span class="bs-ic">{print}</span><span><b>Drucken</b><small>Seitenvorschau öffnen und drucken (Strg+P)</small></span></button>
@@ -757,11 +757,11 @@ pub fn error_modal_raw(app: &mut App, title: &str, message: &str) {
 pub fn open_file_dialog(app: &mut App) {
     push_modal(app, Modal {
         title: "Datei öffnen".to_string(),
-        message: "Wählen Sie das Format der Datei. Das passende Programm erkennt StrudelOffice am Inhalt: Writer-Dokumente (.docx), Calc-Arbeitsmappen (.xlsx), Slides-Präsentationen (.pptx), CSV-Tabellen (.csv) und eigene StrudelOffice-Dateien (.strudel.json).".to_string(),
+        message: "Wählen Sie das Format der Datei. Das passende Programm erkennt StrudelOffice am Inhalt: Writer-Dokumente (.docx), Calc-Arbeitsmappen (.xlsx, .ods), Slides-Präsentationen (.pptx), CSV-Tabellen (.csv) und eigene StrudelOffice-Dateien (.strudel.json).".to_string(),
         input: None,
         formats: vec![
-            ("auto".to_string(), "Alle unterstützten Formate (.docx, .xlsx, .pptx, .csv, .strudel.json)".to_string()),
-            ("office".to_string(), "Office-Dokument (.docx, .xlsx, .pptx)".to_string()),
+            ("auto".to_string(), "Alle unterstützten Formate (.docx, .xlsx, .ods, .pptx, .csv, .strudel.json)".to_string()),
+            ("office".to_string(), "Office-Dokument (.docx, .xlsx, .ods, .pptx)".to_string()),
             ("csv".to_string(), "CSV-Tabelle (.csv)".to_string()),
             ("json".to_string(), "StrudelOffice-Datei (.strudel.json)".to_string()),
         ],
@@ -995,7 +995,7 @@ fn app_card(kind: &str, name: &str, tag: &str, desc: &str, icon_svg: &str, previ
   <div class="ac-actions">
     <button class="ac-open" data-action="home:open:{kind}">Öffnen <span aria-hidden="true">→</span></button>
     <button class="ac-new" data-action="home:new:{kind}" title="Neu beginnen (ersetzt den gespeicherten Entwurf)">Neu</button>
-    <button class="ac-file" data-action="file:open" title="Office-Datei (.docx, .xlsx, .pptx) oder eigene StrudelOffice-Datei (.strudel.json) öffnen – Writer, Calc oder Slides">Datei öffnen</button>
+    <button class="ac-file" data-action="file:open" title="Office-Datei (.docx, .xlsx, .ods, .pptx) oder eigene StrudelOffice-Datei (.strudel.json) öffnen – Writer, Calc oder Slides">Datei öffnen</button>
   </div>
 </article>"##,
         kind = kind,
@@ -1089,7 +1089,7 @@ fn home_html() -> String {
     <section class="home-lower">
       <div class="home-features">
         <div class="feature"><span class="f-ic">{ic_rust}</span><div><b>Komplett in Rust</b><small>Dokumentmodell, Tabellenberechnung, Formatierung und Oberfläche sind in Rust geschrieben und als WebAssembly übersetzt.</small></div></div>
-        <div class="feature"><span class="f-ic">{ic_save}</span><div><b>Speichert automatisch lokal</b><small>Jede Änderung bleibt im Browser gespeichert. Zusätzlich speichern Sie Ihre Dateien als Office-Datei (<code>.docx</code>, <code>.xlsx</code>, <code>.pptx</code>) für andere Programme oder als StrudelOffice-Datei (<code>.strudel.json</code>) und öffnen sie wieder.</small></div></div>
+        <div class="feature"><span class="f-ic">{ic_save}</span><div><b>Speichert automatisch lokal</b><small>Jede Änderung bleibt im Browser gespeichert. Zusätzlich speichern Sie Ihre Dateien als Office-Datei (<code>.docx</code>, <code>.xlsx</code>, <code>.ods</code>, <code>.pptx</code>) für andere Programme oder als StrudelOffice-Datei (<code>.strudel.json</code>) und öffnen sie wieder.</small></div></div>
         <div class="feature"><span class="f-ic">{ic_grid}</span><div><b>Sparsam mit Speicher und Rechenzeit</b><small>Große Tabellen zeigen nur sichtbare Zellen, Formeln werden nur bei Änderung neu berechnet.</small></div></div>
         <div class="feature"><span class="f-ic">{ic_logo}</span><div><b>Eigenes Logo, eigene Marke</b><small>Das Logo liegt als eine Datei unter <code>web/assets/logo.svg</code> und lässt sich jederzeit durch ein eigenes Bild ersetzen.</small></div></div>
       </div>

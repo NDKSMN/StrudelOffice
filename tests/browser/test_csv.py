@@ -105,7 +105,7 @@ try:
             modal = p.locator("#modal-root").inner_text()
             check("DE save-as: modal offers CSV", "CSV-Tabelle (.csv)" in modal, modal[:400])
             opts = p.evaluate("Array.from(document.querySelectorAll('#modal-format option')).map(o => o.value)")
-            check("DE save-as: format options", opts == ["xlsx", "csv", "json"], opts)
+            check("DE save-as: format options", opts == ["xlsx", "ods", "csv", "json"], opts)
             p.fill("#modal-input", "Export")
             p.select_option("#modal-format", "csv")
             with p.expect_download(timeout=15000) as dl:

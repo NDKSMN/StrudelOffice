@@ -2133,7 +2133,7 @@ pub fn format_number(value: f64, format: NumberFormat) -> String {
 }
 
 /// Datumsteile aus einer Seriennummer (1900-System).
-fn date_parts(value: f64) -> Option<(i64, u32, u32)> {
+pub(crate) fn date_parts(value: f64) -> Option<(i64, u32, u32)> {
     if !value.is_finite() || value < 0.0 || value > 2_958_465.0 {
         return None;
     }
@@ -2146,7 +2146,7 @@ fn date_parts(value: f64) -> Option<(i64, u32, u32)> {
 }
 
 /// Uhrzeit-Teile `(Stunde, Minute, Sekunde)` aus dem Tagesanteil.
-fn time_parts(value: f64) -> (u32, u32, u32) {
+pub(crate) fn time_parts(value: f64) -> (u32, u32, u32) {
     let frac = value.rem_euclid(1.0);
     let total = ((frac * 86400.0).round() as u32) % 86400;
     (total / 3600, (total / 60) % 60, total % 60)
@@ -2435,7 +2435,7 @@ fn format_general(value: f64) -> String {
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Debug, PartialEq)]
-enum Tok {
+pub(crate) enum Tok {
     Num(f64),
     Str(String),
     Ident(String),
@@ -2461,7 +2461,7 @@ enum Tok {
     ErrLit(CalcError),
 }
 
-fn tokenize(src: &str) -> Result<Vec<Tok>, CalcError> {
+pub(crate) fn tokenize(src: &str) -> Result<Vec<Tok>, CalcError> {
     let chars: Vec<char> = src.chars().collect();
     let mut i = 0usize;
     let mut out = Vec::new();

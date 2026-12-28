@@ -15,6 +15,7 @@ crates/strudel-core/   pure Rust, no browser, native tests
   calc.rs              workbook model, formula parser, engine, functions, number formats, pivot, validation
   slides.rs            presentation, slides, objects, themes, master, transitions, animations
   docx.rs / xlsx.rs / pptx.rs   import and export of Office Open XML
+  ods.rs, ods_names.rs  ODS import/export and OpenFormula conversion for Calc
   csv.rs               CSV/TSV import and CSV export for Calc
   ooxml.rs             ZIP reader/writer (miniz_oxide), XML tree/writer (quick-xml), base64
   roundtrip.rs         import -> export -> import comparison
@@ -40,7 +41,7 @@ no network dependency and no telemetry.
 
 | Feature | State |
 |---|---|
-| Unified file open/save (content detection, `.strudel.json`, `.docx`, `.xlsx`, `.pptx`, Calc `.csv`/`.tsv`) | Implemented |
+| Unified file open/save (content detection, `.strudel.json`, `.docx`, `.xlsx`, `.pptx`, Calc `.ods`, `.csv`/`.tsv`) | Implemented |
 | Autosave drafts in `localStorage` per program, restored on next start | Implemented |
 | Language DE / EN / RU, saved in `localStorage` with cookie fallback | Implemented |
 | Top-bar language picker and first-launch chooser | Implemented |
@@ -59,8 +60,8 @@ describe a Settings language picker in UI text.
 ```sh
 ./scripts/build.sh                                  # rebuild web/pkg
 python3 -m http.server 3000 --directory web         # local preview
-cargo test -p strudel-core                          # core unit tests (227)
-scripts/test-browser.sh                             # browser regression tests (11 files)
+cargo test -p strudel-core                          # core tests (233, including tests/ods.rs)
+scripts/test-browser.sh                             # browser regression tests (12 files)
 ```
 
 ## Localization
@@ -80,6 +81,9 @@ scripts/test-browser.sh                             # browser regression tests (
   charts, shapes, row heights, conditional formatting, data validation rules
   (new limits), formula size/token limits, range cell limits.
 - Pivot evaluation limits (new): source range and result size.
+- ODS import/export uses `ooxml::Zip` (same archive limits) and the workbook
+  limits in `calc.rs`; repeated rows/cells are clamped, unsupported ODS
+  content is named in the import note.
 - Colors must be strict hex, images must be embedded raster data URLs
   (`safety.rs`).
 

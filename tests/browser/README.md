@@ -55,3 +55,6 @@ Each test file has a 900-second timeout. Set `BROWSER_TEST_TIMEOUT` to change it
 - `test_csv.py`: Calc CSV import (dates, formulas, umlauts, delimiter and
   encoding detection), save-as CSV, round trip, English labels and bad-file
   error.
+- `test_ods.py`: Calc ODS import (styles, dates, formulas, cross-sheet
+  references, merges, notes), save-as ODS, package and OpenFormula checks,
+  round trip, English labels, open dialog and bad-file error.

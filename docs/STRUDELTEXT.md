@@ -53,21 +53,23 @@ StrudelText is the word processor of StrudelOffice. Its UI is in
 - Pagination is estimated from paragraph heights; no full line-breaking
   engine. Text inside tables does not count for page breaks.
 - Header/footer apply to the whole document.
-- Images anchored with wrap: text flow is approximated; "Quadrat rechts"
-  resets X offset to 0 after DOCX re-import.
-- DOCX export does not write: columns layout, text boxes/shapes as floating
-  objects (text is kept in the flow), paragraph borders, footnotes, TOC
-  fields, embedded fonts. These are reported where the importer/exporter
-  detects them.
+- Images anchored with wrap: text flow is approximated; the exact wrap
+  distance is not preserved. DOCX re-import keeps size, crop, position and
+  wrap mode.
+- DOCX export writes columns (`w:cols`), text boxes and simple shapes at a
+  fixed position, paragraph borders, footnotes (`footnotes.xml`), a TOC
+  field, comments with replies and tracked changes. It does not write:
+  embedded fonts, endnotes, fields/cross-references or hyperlinks; shapes
+  in old VML form or other shape kinds are reported as import notes.
 - ODT is not supported. PDF is browser print only.
-- Endnotes are not implemented.
+- Endnotes, fields/cross-references and hyperlinks are not implemented.
 
 ## TODO (open)
 
 - Real line breaking and pagination; table rows split across pages.
 - Endnotes; DOCX export of footnotes and TOC fields.
 - ODT import/export.
-- Sync the README feature/limits text with the code.
+- Fields, cross-references and hyperlinks.
 
 ## Completed TODO
 
@@ -87,6 +89,7 @@ StrudelText is the word processor of StrudelOffice. Its UI is in
 
 ## Changelog
 
+- 2026-12-28: P1 documentation sync (limits and export lists match the code).
 - 2026-12-28: documentation added; no Writer code changes in this round.
 - 2026-12-27: chooser text updated; Settings dialog removed (language is in
   the top bar).
