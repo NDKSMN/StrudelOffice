@@ -1,0 +1,107 @@
+# StrudelSheets (Calc) — application documentation
+
+## Overview
+
+StrudelSheets is the spreadsheet of StrudelOffice. UI:
+`crates/strudel-web/src/calc_ui.rs`. Model and formula engine:
+`crates/strudel-core/src/calc.rs`. XLSX import/export:
+`crates/strudel-core/src/xlsx.rs`.
+
+## Architecture and data model
+
+- `Workbook` -> `Sheet`s -> sparse `BTreeMap<(row, col), Cell>` with
+  `col_widths`, `row_heights`, `merges`, `charts`, `shapes`, `conditionals`,
+  `validations`, `print_area`, `pivot` (`PivotSpec`), `pivot_stale`.
+- `Engine`: tokenizer, recursive-descent parser (depth/node limits), AST,
+  evaluator with result cache, cycle detection, dependency-safe recursion
+  limit, unknown-function tracking, conditional-rule cache. 175+ functions
+  with German, English and Russian names.
+- `shift_formula` and `transform_refs` adjust relative/absolute references for
+  fill, paste and row/column insert/delete; sheet-qualified references are
+  supported.
+- `sanitize_loaded` / `sanitize_untrusted` clean untrusted workbooks from
+  JSON, XLSX import and collaboration snapshots.
+- Autosave key: `localStorage["strudel.calc.draft"]`.
+
+## Implemented features
+
+- Grid: 50,000 x 256, virtual scrolling, selection (drag, Shift+click,
+  Shift+arrows), editor (Enter/Tab/Esc navigation), fill handle, clipboard
+  for ranges, undo/redo, zoom, grid/formula display toggles.
+- Sheets: add, rename, duplicate, delete, hide/unhide, navigation buttons,
+  context menu on sheet tabs, sheet references in formulas.
+- Formatting: fonts, size, bold/italic/underline, text and fill color,
+  borders, alignment, wrap, column width, row height, number formats
+  (general, integer, decimal, currency, percent, date, datetime, time),
+  format painter (sticky on double click).
+- Formulas: cell/range refs, absolute refs, cross-sheet refs, arithmetic,
+  comparisons, strings, errors (`#ZKREIS!`, `#NAME?(NAME)`, `#BEZUG!` …),
+  full recalculation on change with cache, formula bar, bar with `fx`.
+- Data: sort A-Z/Z-A, autofilter with value checklist (display only),
+  find/replace over all sheets, text to columns, data validation (list,
+  whole, decimal, text length, date, custom) with input messages and error
+  alerts, pivot tables (row/column/value fields, sum/count/avg/min/max) on
+  their own sheet with refresh and stale marker.
+- Visuals: conditional formatting (cell value rules, text contains, color
+  scale, formula, data bar with gradient and min/max, icon set 3 symbols);
+  charts (bar, line, pie; floating, movable/resizable, editable title/axes/
+  legend/labels/source; XLSX round-trip); shapes (rectangle, ellipse, line,
+  arrow) with fill/line colors, z-order, delete, print preview.
+- File: XLSX open/save, `.strudel.json`, print preview and print/PDF,
+  autosave.
+- Formula reference list in the UI (see README section "Excel-Funktionen").
+
+## Security limits (updated 2026-12-28)
+
+`MAX_SHEETS = 100`, `MAX_CELLS_PER_SHEET = 50_000`,
+`MAX_CELLS_PER_WORKBOOK = 100_000`, `MAX_CHARTS_PER_SHEET = 20`,
+`MAX_CHART_CELLS = 1_000`, `MAX_CONDITIONALS_PER_SHEET = 128`,
+`MAX_EXPRESSION_CONDITIONALS_PER_SHEET = 16`, `MAX_MERGES_PER_SHEET = 5_000`,
+`MAX_SHAPES_PER_SHEET = 1_000`, `MAX_ROW_HEIGHTS = 4_096`,
+formula/token/parse-node limits, range cell limit 500,000.
+
+New: `MAX_VALIDATIONS_PER_SHEET = 256`,
+`MAX_VALIDATION_FORMULA_BYTES = 4_096`, `MAX_VALIDATION_TEXT_BYTES = 256`,
+`MAX_DV_LIST_SCAN_CELLS = 10_000`; pivot: `PIVOT_MAX_ROWS = 20_000`,
+`PIVOT_MAX_RANGE_CELLS = 200_000`, `PIVOT_MAX_ROW_LABELS = 5_000`,
+`PIVOT_MAX_COL_LABELS = 256`, `PIVOT_MAX_OUTPUT_CELLS = 50_000`.
+
+## Known limitations
+
+- ODS and CSV are not supported.
+- Images on sheets are not supported; autofilter is not saved/exported.
+- Charts are limited to bar/line/pie; no chart templates.
+- Forms on sheets are limited to rectangle, ellipse, line, arrow.
+- Pivot evaluation refuses ranges over 20,000 rows / 200,000 cells and
+  results over 5,000 row labels, 256 column labels or 50,000 output cells;
+  the auto-refresh threshold is lower (5,000 rows / 50,000 cells).
+- Number display uses German decimal comma; formula separators accept `;`
+  and `,` with a heuristic for decimal commas.
+
+## TODO (open)
+
+- CSV import/export, then ODS import/export.
+- Persist autofilter; remove duplicates; images in sheets.
+- More icon-set variants; more chart types.
+- Fuzz XLSX import.
+
+## Completed TODO
+
+- 2026-12-28: validation and pivot resource limits, hash-map pivot lookup.
+- Earlier: pivot tables, data validation, charts, conditional formatting
+  extras, text to columns, validation export/import, 175+ functions.
+
+## Testing
+
+- Core: 58+ tests in `calc.rs`, 15 in `xlsx.rs`, 2 round-trip tests in
+  `roundtrip.rs`; new tests
+  `json_limits_validation_rules_formula_size_and_list_scan`,
+  `pivot_compute_refuses_huge_ranges_and_too_many_labels`.
+- Browser: `test_calc_functions.py`, `test_print_import_export.py`,
+  `test_regressions.py`, `test_sheet_names.py`, `test_user_data.py`.
+
+## Changelog
+
+- 2026-12-28: hard caps for data validation rules and pivot evaluation;
+  linear-time pivot label lookup; new EN/RU messages; tests.
+- Earlier: see `git log -- crates/strudel-core/src/calc.rs`.

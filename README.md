@@ -46,6 +46,14 @@ Neu (F2): [Calc Zeichnen](shots/f2-calc-draw.png) · [Calc Formen in der Druckvo
 
 Weitere Bilder: [Calc mit Rechtsklick-Menü](shots/t3-calc-ctx.png) · [Writer-Druckvorschau](shots/t3-writer-print.png) · [Slides-Druckvorschau](shots/t3-slides-print.png) · [Präsentationsmodus mit Notizen](shots/t3-slides-present.png)
 
+## Dokumentation
+
+- [docs/STRUDELOFFICE.md](docs/STRUDELOFFICE.md) – Architektur, gemeinsame Funktionen, Sicherheit, Lokalisierung
+- [docs/ANALYSE.md](docs/ANALYSE.md) – Bestandsaufnahme, Lücken, technische Schulden, Entscheidungen
+- [docs/ROADMAP.md](docs/ROADMAP.md) – priorisierte Roadmap
+- [docs/STRUDELTEXT.md](docs/STRUDELTEXT.md), [docs/STRUDELSHEETS.md](docs/STRUDELSHEETS.md), [docs/STRUDELSLIDES.md](docs/STRUDELSLIDES.md) – Dokumentation je Programm
+- [docs/CHECKPOINT.md](docs/CHECKPOINT.md) – aktueller Projektstand und nächste Schritte
+
 ## Schnellstart
 
 Voraussetzungen: Rust (stabil) mit Ziel `wasm32-unknown-unknown`, `wasm-bindgen` 0.2.130 und optional `wasm-opt` (Binaryen).
@@ -63,7 +71,7 @@ python3 -m http.server 3000 --directory web # lokal ansehen: http://localhost:30
 Tests:
 
 ```bash
-cargo test -p strudel-core   # 219 Tests: Writer (inkl. Seitenumbruch, Tabellen, Bilder, Inhaltsverzeichnis, Textfelder, Designfarben), Calc (inkl. Blattbezüge, Funktionen, Zirkelbezug, Datum+Uhrzeit, Füllgriff, Formen, Zeilenhöhen, Designfarben, verbundene Zellen, Diagramme, bedingte Formatierungen mit Formel/Datenbalken/Symbolsatz, unbekannte Funktionen), Slides (inkl. Bilder, Animationen mit Auslöser, Übergänge, Designfarben), Dateierkennung, Import von .docx/.xlsx/.pptx (inkl. Fehlerfälle, kaputte Dateien, Hinweise auf nicht Übernommenes), Export und Rundlauf (Import → Export → Import → Vergleich) für alle zwölf Testdateien
+cargo test -p strudel-core   # 221 Tests: Writer (inkl. Seitenumbruch, Tabellen, Bilder, Inhaltsverzeichnis, Textfelder, Designfarben), Calc (inkl. Blattbezüge, Funktionen, Zirkelbezug, Datum+Uhrzeit, Füllgriff, Formen, Zeilenhöhen, Designfarben, verbundene Zellen, Diagramme, bedingte Formatierungen mit Formel/Datenbalken/Symbolsatz, unbekannte Funktionen), Slides (inkl. Bilder, Animationen mit Auslöser, Übergänge, Designfarben), Dateierkennung, Import von .docx/.xlsx/.pptx (inkl. Fehlerfälle, kaputte Dateien, Hinweise auf nicht Übernommenes), Export und Rundlauf (Import → Export → Import → Vergleich) für alle zwölf Testdateien
 cargo run -p strudel-core --example export_testdata -- /tmp/export-out   # exportiert alle Testdateien und gibt Zeiten, Größen und Abweichungen aus
 ```
 

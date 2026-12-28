@@ -23,6 +23,12 @@ pub const MAX_CONDITIONAL_CRITERIA_BYTES: usize = 256;
 pub const MAX_MERGES_PER_SHEET: usize = 5_000;
 pub const MAX_SHAPES_PER_SHEET: usize = 1_000;
 pub const MAX_ROW_HEIGHTS: usize = 4_096;
+/// Data validation rules: count per sheet, formula size and prompt/error text size.
+pub const MAX_VALIDATIONS_PER_SHEET: usize = 256;
+pub const MAX_VALIDATION_FORMULA_BYTES: usize = 4_096;
+pub const MAX_VALIDATION_TEXT_BYTES: usize = 256;
+/// A list validation scans its source range; only this many cells are read.
+pub const MAX_DV_LIST_SCAN_CELLS: u64 = 10_000;
 pub const MAX_FORMULA_BYTES: usize = 16_384;
 pub const MAX_FORMULA_TOKENS: usize = 4_096;
 pub const MAX_PARSE_NODES: usize = 4_096;
@@ -1061,18 +1067,20 @@ pub fn dv_list_input_text(formula1: &str) -> String {
 /// Werte einer Auswahlliste (feste Werte oder Zellbereich).
 pub fn dv_list_values(wb: &Workbook, engine: &mut Engine, sheet: usize, rule: &DataValidation) -> Vec<String> {
     let f = rule.formula1.trim();
+    let max = 500usize;
     if f.starts_with('"') && f.ends_with('"') && f.len() >= 2 {
         let inner = &f[1..f.len() - 1];
-        return inner.split(|c| c == ',' || c == ';').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+        return inner.split(|c| c == ',' || c == ';').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).take(max).collect();
     }
     if let Some(range) = parse_range_text(f) {
         let mut out = Vec::new();
-        let max = 500usize;
+        let mut scanned = 0u64;
         for r in range[0]..=range[2] {
             for c in range[1]..=range[3] {
-                if out.len() >= max {
+                if out.len() >= max || scanned >= MAX_DV_LIST_SCAN_CELLS {
                     return out;
                 }
+                scanned += 1;
                 let raw = wb.sheets.get(sheet).map(|s| s.input(r, c)).unwrap_or("");
                 let txt = if raw.trim().is_empty() {
                     String::new()
@@ -1087,7 +1095,7 @@ pub fn dv_list_values(wb: &Workbook, engine: &mut Engine, sheet: usize, rule: &D
         return out;
     }
     // Fällt auf feste Werte mit Komma/Semikolon zurück (z. B. ohne Anführungszeichen importiert).
-    f.split(|c| c == ',' || c == ';').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()
+    f.split(|c| c == ',' || c == ';').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).take(max).collect()
 }
 
 fn dv_number(text: &str) -> Option<f64> {
@@ -1771,8 +1779,61 @@ impl Workbook {
                 conds.push(cond);
             }
             sh.conditionals = conds;
+            // Data validation rules: cap count, clamp ranges, normalize kinds and
+            // limit formulas and prompt/error texts. A crafted file cannot fill the
+            // sheet with thousands of rules or 12.8-million-cell list scans.
+            let mut validations = Vec::new();
+            for mut v in sh.validations.drain(..) {
+                if validations.len() >= MAX_VALIDATIONS_PER_SHEET {
+                    break;
+                }
+                let (r1, r2) = (v.range[0].min(v.range[2]), v.range[0].max(v.range[2]));
+                let (c1, c2) = (v.range[1].min(v.range[3]), v.range[1].max(v.range[3]));
+                if r1 == 0 || c1 == 0 || r1 > MAX_ROWS || c1 > MAX_COLS {
+                    continue;
+                }
+                v.range = [r1, c1, r2.min(MAX_ROWS), c2.min(MAX_COLS)];
+                v.kind = match v.kind.as_str() {
+                    "" | "list" => "list".to_string(),
+                    "whole" | "decimal" | "textLength" | "date" | "custom" => v.kind.clone(),
+                    _ => continue,
+                };
+                v.operator = match v.operator.as_str() {
+                    "between" | "notBetween" | "greaterThan" | "greaterThanOrEqual" | "lessThan" | "lessThanOrEqual" | "equal" | "notEqual" => v.operator.clone(),
+                    _ => "between".to_string(),
+                };
+                v.error_style = match v.error_style.as_str() {
+                    "warning" | "information" => v.error_style.clone(),
+                    _ => "stop".to_string(),
+                };
+                v.formula1 = v.formula1.trim().to_string();
+                v.formula2 = v.formula2.trim().to_string();
+                if v.formula1.is_empty()
+                    || v.formula1.len() > MAX_VALIDATION_FORMULA_BYTES
+                    || v.formula2.len() > MAX_VALIDATION_FORMULA_BYTES
+                {
+                    continue;
+                }
+                for text in [&mut v.prompt_title, &mut v.prompt, &mut v.error_title, &mut v.error] {
+                    truncate_bytes(text, MAX_VALIDATION_TEXT_BYTES);
+                }
+                validations.push(v);
+            }
+            sh.validations = validations;
         }
     }
+}
+
+/// Cut a string to at most `max_bytes` bytes without splitting a character.
+fn truncate_bytes(text: &mut String, max_bytes: usize) {
+    if text.len() <= max_bytes {
+        return;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text.truncate(end);
 }
 
 // ---------------------------------------------------------------------------
@@ -7317,6 +7378,24 @@ fn pivot_auto_too_large(spec: &PivotSpec) -> bool {
     rows > PIVOT_AUTO_MAX_ROWS || rows as u64 * cols > PIVOT_AUTO_MAX_CELLS
 }
 
+/// Hard limits for a pivot evaluation (manual refresh included): the source range
+/// is scanned cell by cell and the result sheet holds at most one label per row.
+pub const PIVOT_MAX_ROWS: u32 = 20_000;
+pub const PIVOT_MAX_RANGE_CELLS: u64 = 200_000;
+pub const PIVOT_MAX_ROW_LABELS: usize = 5_000;
+pub const PIVOT_MAX_COL_LABELS: usize = 256;
+pub const PIVOT_MAX_OUTPUT_CELLS: usize = 50_000;
+
+/// True when the source range is too large to evaluate, even on a manual refresh.
+pub fn pivot_too_large(spec: &PivotSpec) -> bool {
+    let rows = spec.r1.max(spec.r0).saturating_sub(spec.r1.min(spec.r0));
+    let cols = spec.c1.max(spec.c0).saturating_sub(spec.c1.min(spec.c0)) as u64 + 1;
+    rows > PIVOT_MAX_ROWS || rows as u64 * cols > PIVOT_MAX_RANGE_CELLS
+}
+
+const PIVOT_TOO_LARGE_RANGE: &str = "Der Bereich ist zu groß für eine Pivot-Tabelle (höchstens 20.000 Zeilen und 200.000 Zellen).";
+const PIVOT_TOO_LARGE_RESULT: &str = "Die Pivot-Tabelle ist zu groß (höchstens 5.000 Zeilen, 256 Spalten und 50.000 Ergebniszellen).";
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct PivotResult {
     pub row_field: String,
@@ -7408,6 +7487,9 @@ pub fn pivot_compute(engine: &mut Engine, wb: &Workbook, source_sheet: &str, spe
     if r1 <= r0 || c1 < c0 {
         return Err("Der Bereich braucht eine Kopfzeile und mindestens eine Datenzeile.".into());
     }
+    if pivot_too_large(spec) {
+        return Err(PIVOT_TOO_LARGE_RANGE.into());
+    }
     let headers = pivot_headers(engine, wb, sheet, r0, c0, r1, c1);
     let find_col = |name: &str| -> Option<u32> {
         let n = name.trim();
@@ -7423,11 +7505,15 @@ pub fn pivot_compute(engine: &mut Engine, wb: &Workbook, source_sheet: &str, spe
 
     let mut rows: Vec<String> = Vec::new();
     let mut cols: Vec<String> = Vec::new();
+    // Label lookup maps keep the scan linear (no O(n^2) search for each record).
+    let mut row_index: HashMap<String, usize> = HashMap::new();
+    let mut col_index: HashMap<String, usize> = HashMap::new();
     let mut grid: Vec<Vec<PivotAcc>> = Vec::new();
     let mut row_acc: Vec<PivotAcc> = Vec::new();
     let mut col_acc: Vec<PivotAcc> = Vec::new();
     let mut grand = PivotAcc::default();
     let mut record_count = 0usize;
+    let has_col = col_col.is_some();
 
     for r in (r0 + 1)..=r1 {
         let val_text = engine.display(wb, sheet, r, val_col).trim().to_string();
@@ -7447,40 +7533,50 @@ pub fn pivot_compute(engine: &mut Engine, wb: &Workbook, source_sheet: &str, spe
             }
             None => String::new(),
         };
-        let ri = match rows.iter().position(|x| *x == rl) {
-            Some(i) => i,
+        let ri = match row_index.get(&rl) {
+            Some(&i) => i,
             None => {
+                if rows.len() >= PIVOT_MAX_ROW_LABELS {
+                    return Err(PIVOT_TOO_LARGE_RESULT.into());
+                }
+                let i = rows.len();
+                row_index.insert(rl.clone(), i);
                 rows.push(rl);
                 grid.push(Vec::new());
                 row_acc.push(PivotAcc::default());
-                rows.len() - 1
+                i
             }
         };
-        let ci = if col_col.is_some() {
-            match cols.iter().position(|x| *x == cl) {
-                Some(i) => i,
+        let ci = if has_col {
+            match col_index.get(&cl) {
+                Some(&i) => i,
                 None => {
+                    if cols.len() >= PIVOT_MAX_COL_LABELS {
+                        return Err(PIVOT_TOO_LARGE_RESULT.into());
+                    }
+                    let i = cols.len();
+                    col_index.insert(cl.clone(), i);
                     cols.push(cl);
+                    // Alle bisherigen Zeilen um die neue Spalte erweitern.
                     for row in grid.iter_mut() {
                         row.resize(cols.len(), PivotAcc::default());
                     }
                     col_acc.push(PivotAcc::default());
-                    // Alle bisherigen Zeilen um die neue Spalte erweitern.
-                    for (i, row) in grid.iter_mut().enumerate() {
-                        if row.len() < cols.len() {
-                            row.resize(cols.len(), PivotAcc::default());
-                        }
-                        let _ = i;
-                    }
-                    cols.len() - 1
+                    i
                 }
             }
         } else { 0 };
-        if col_col.is_none() && cols.is_empty() {
+        if !has_col && cols.is_empty() {
             let agg_label = crate::i18n::t(pivot_agg_label(agg));
             cols.push(crate::i18n::format_template(crate::i18n::current(), "{} von {}", &[agg_label.as_str(), spec.val_field.as_str()]));
             grid.resize(grid.len().max(ri + 1), vec![PivotAcc::default(); 1]);
             col_acc.push(PivotAcc::default());
+        }
+        // Keep the written sheet (labels, headers and totals included) within the
+        // cell budget so a reload never truncates the pivot result.
+        let out_cols = if has_col { cols.len() + 2 } else { cols.len() + 1 };
+        if (rows.len() + 3).saturating_mul(out_cols) > PIVOT_MAX_OUTPUT_CELLS {
+            return Err(PIVOT_TOO_LARGE_RESULT.into());
         }
         grid[ri].resize(cols.len(), PivotAcc::default());
         grid[ri][ci].add(num);
@@ -8008,6 +8104,81 @@ mod tests_p7 {
         pivot_write_sheet(&mut wb.sheets[1], &res2);
         assert!(!wb.sheets[1].pivot_stale);
         assert_eq!(wb.sheets[1].input(10, 10), "");
+    }
+
+    #[test]
+    fn pivot_compute_refuses_huge_ranges_and_too_many_labels() {
+        let mut wb = Workbook::default();
+        wb.sheets[0].name = "Daten".into();
+        put(&mut wb, 0, "A1", "Monat");
+        put(&mut wb, 0, "B1", "Umsatz");
+        put(&mut wb, 0, "A2", "Jan");
+        put(&mut wb, 0, "B2", "10");
+        let mut e = Engine::new();
+        // Full-sheet source range: refused before any cell is scanned.
+        let huge = PivotSpec {
+            source_sheet: "Daten".into(), r0: 1, c0: 1, r1: MAX_ROWS, c1: MAX_COLS,
+            row_field: "Monat".into(), col_field: String::new(), val_field: "Umsatz".into(), agg: "sum".into(),
+        };
+        assert!(pivot_too_large(&huge));
+        let err = pivot_compute(&mut e, &wb, "Daten", &huge).unwrap_err();
+        assert!(err.contains("zu groß"), "{err}");
+        // A range within the scan budget but with too many distinct row labels is refused.
+        for r in 3..=(PIVOT_MAX_ROW_LABELS as u32 + 5) {
+            put(&mut wb, 0, &format!("A{r}"), &format!("R{r}"));
+            put(&mut wb, 0, &format!("B{r}"), "1");
+        }
+        let labels = PivotSpec {
+            source_sheet: "Daten".into(), r0: 1, c0: 1, r1: PIVOT_MAX_ROW_LABELS as u32 + 5, c1: 2,
+            row_field: "Monat".into(), col_field: String::new(), val_field: "Umsatz".into(), agg: "sum".into(),
+        };
+        assert!(!pivot_too_large(&labels));
+        let err = pivot_compute(&mut e, &wb, "Daten", &labels).unwrap_err();
+        assert!(err.contains("Pivot-Tabelle ist zu groß"), "{err}");
+        // A range that is too wide for the scan budget is refused before the loop.
+        let wide = PivotSpec {
+            source_sheet: "Daten".into(), r0: 1, c0: 1, r1: 5_000, c1: 100,
+            row_field: "Monat".into(), col_field: String::new(), val_field: "Umsatz".into(), agg: "sum".into(),
+        };
+        assert!(pivot_too_large(&wide));
+        assert!(pivot_compute(&mut e, &wb, "Daten", &wide).is_err());
+    }
+
+    #[test]
+    fn json_limits_validation_rules_formula_size_and_list_scan() {
+        let big = format!("\"{}\"", "x".repeat(MAX_VALIDATION_FORMULA_BYTES + 10));
+        let long_prompt = "p".repeat(MAX_VALIDATION_TEXT_BYTES + 50);
+        let mut rules: Vec<String> = Vec::new();
+        rules.push(format!(
+            r#"{{"range":[10,10,1,1],"kind":"list","operator":"weird","error_style":"x","formula1":"A,B","prompt":"{long_prompt}"}}"#
+        ));
+        rules.push(format!(r#"{{"range":[1,1,50000,256],"kind":"custom","formula1":{big}}}"#));
+        rules.push(r#"{"range":[0,0,1,1],"kind":"list","formula1":"A,B"}"#.to_string());
+        rules.push(r#"{"range":[1,1,2,2],"kind":"bogus","formula1":"A,B"}"#.to_string());
+        for _ in 0..(MAX_VALIDATIONS_PER_SHEET + 50) {
+            rules.push(r#"{"range":[1,1,2,2],"kind":"whole","operator":"greaterThan","formula1":"0"}"#.to_string());
+        }
+        let json = format!(
+            r#"{{"format":"strudel-calc","version":1,"name":"X","active":0,"sheets":[{{"name":"S","validations":[{}]}}]}}"#,
+            rules.join(",")
+        );
+        let wb = Workbook::from_json(&json).unwrap();
+        let sh = &wb.sheets[0];
+        assert_eq!(sh.validations.len(), MAX_VALIDATIONS_PER_SHEET);
+        let v = &sh.validations[0];
+        assert_eq!(v.range, [1, 1, 10, 10]);
+        assert_eq!(v.operator, "between");
+        assert_eq!(v.error_style, "stop");
+        assert_eq!(v.prompt.len(), MAX_VALIDATION_TEXT_BYTES);
+        assert!(sh.validations.iter().all(|v| v.formula1.len() <= MAX_VALIDATION_FORMULA_BYTES && v.kind != "bogus"));
+
+        // A list rule over the whole sheet stops scanning early instead of
+        // walking 12.8 million cells when the dropdown opens.
+        let json = r##"{"format":"strudel-calc","version":1,"name":"X","active":0,"sheets":[{"name":"S","cells":[[[1,1],{"input":"a"}],[[2,1],{"input":"b"}]],"validations":[{"range":[1,1,1,1],"kind":"list","formula1":"A1:IV50000"}]}]}"##;
+        let wb = Workbook::from_json(json).unwrap();
+        let mut e = Engine::new();
+        let values = dv_list_values(&wb, &mut e, 0, &wb.sheets[0].validations[0]);
+        assert_eq!(values, vec!["a".to_string(), "b".to_string()]);
     }
 
 }
